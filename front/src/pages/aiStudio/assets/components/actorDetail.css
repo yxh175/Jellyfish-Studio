@@ -19,7 +19,8 @@
 .actor-picture-actions .ant-tag { margin:0; padding-inline:4px; font-size:11px; }
 .actor-empty { display:flex; flex-direction:column; align-items:center; gap:12px; color:#667085; text-align:center; }
 .actor-empty > .anticon { font-size:32px; color:#9aa7b8; }
-.actor-generate-action { flex:none; text-align:right; padding-top:12px; }
+/* Modified for Jellyfish-Studio: keep upload, file selection and generation reachable. */
+.actor-generate-action { flex:none; display:flex; flex-wrap:wrap; gap:8px; padding-bottom:12px; }
 .actor-gallery { display:flex; flex-wrap:wrap; gap:16px; padding-block:16px; }
 .actor-detail-page > .resource-editor-body { overflow-y:hidden; }
 .actor-detail-page .actor-detail-layout { height:100%; }

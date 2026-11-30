@@ -1,7 +1,8 @@
+// Modified for Jellyfish-Studio: use existing images directly from asset details.
 import { useUiText } from '../../../../uiText'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Button, Image, Input, Modal, Tag, Tooltip, Tabs } from 'antd'
-import { AppstoreOutlined, CheckCircleOutlined, EditOutlined, EyeOutlined, PictureOutlined, StarOutlined } from '@ant-design/icons'
+import { AppstoreOutlined, CheckCircleOutlined, EditOutlined, EyeOutlined, FolderOpenOutlined, PictureOutlined, StarOutlined, UploadOutlined } from '@ant-design/icons'
 import { ASSET_FIELDS, type AssetFacts, type StructuredAssetType } from './AssetFactsFields'
 import { ResourceImage } from './ResourceImage'
 import { buildFileDownloadUrl } from '../utils'
@@ -40,12 +41,13 @@ export function AssetFields({ type, name, onName, facts, onFacts, description, o
 }
 
 /** 默认主图、手动预览与主图身份分离；全部图片操作集中在多视角集合中。 */
-export function AssetPictures({ type, assetId, images, disabled, primaryDisabled, savingViewDefault, onViewDefault, onPrimary, onEdit, candidates, feedback, status, onGenerate }: {
+export function AssetPictures({ type, assetId, images, disabled, primaryDisabled, savingViewDefault, onViewDefault, onPrimary, onEdit, candidates, feedback, status, onGenerate, onAddImages }: {
   type: StructuredAssetType | 'character'; assetId: string; images: Picture[]; disabled: boolean; primaryDisabled: boolean
   savingViewDefault?: number
   onViewDefault: (image: Picture) => Promise<void>
   onPrimary: (image: Picture) => Promise<boolean>; onEdit: (image: Picture) => void
   candidates: (angle: string) => ReactNode; feedback: ReactNode; status: (angle: string) => ReactNode; onGenerate: () => void
+  onAddImages: (source: 'upload' | 'library') => void
 }) {
   const uiText = useUiText()
   const [selectedId, setSelectedId] = useState<number>()
@@ -71,11 +73,16 @@ export function AssetPictures({ type, assetId, images, disabled, primaryDisabled
   const available = [...views.map(([value, label]) => ({ value, label })), ...other.map(value => ({ value, label: ({ RIGHT: '右侧', DETAIL: '细节', THREE_QUARTER: '3/4侧面' } as Record<string, string>)[value] ?? value }))]
   return <div className="actor-pictures">
     <div className="actor-picture-heading"><h2>{uiText("图片")}</h2></div>
+    <div className="actor-generate-action">
+      <Button type="primary" icon={<UploadOutlined aria-hidden />} disabled={disabled} onClick={() => onAddImages('upload')}>{uiText("上传图片")}</Button>
+      <Button icon={<FolderOpenOutlined aria-hidden />} disabled={disabled} onClick={() => onAddImages('library')}>{uiText("从文件库选择")}</Button>
+      <Button disabled={disabled} onClick={onGenerate}>{uiText("生成图片")}</Button>
+    </div>
     {feedback}
     <div className="actor-feature-image">
       {selected ? <button className="actor-feature-trigger" aria-label={uiText("查看多角度图片")} onClick={() => setGallery(selected.view_angle ?? 'FRONT')}>
         <Image key={selected.file_id} preview={false} src={buildFileDownloadUrl(selected.file_id!)} alt={uiText("{{value1}}图片 {{value2}}", { value1: angleLabel(selected.view_angle ?? 'FRONT'), value2: sorted(selected.view_angle ?? 'FRONT').findIndex(image => image.id === selected.id) + 1 })} />
-      </button> : <div className="actor-empty"><PictureOutlined aria-hidden="true" /><span>{uiText("暂无图片，生成后在这里预览")}</span></div>}
+      </button> : <div className="actor-empty"><PictureOutlined aria-hidden="true" /><span>{uiText("添加已有图片，即可直接使用")}</span><small>{uiText("支持上传图片、从文件库选择，也可生成新图")}</small></div>}
     </div>
     {selected && <div className="actor-preview-caption"><span>{angleLabel(selected.view_angle ?? 'FRONT')} {uiText("· 当前预览")}</span>{selected.is_primary && <Tag>{uiText("主图")}</Tag>}{selected.is_view_default && <Tag>{uiText("视角默认")}</Tag>}</div>}
     <div className="actor-thumbnail-row"><div className="actor-thumbnails" role="group" aria-label={uiText("多视角缩略图")}>{ordered.map(image => <button key={image.id} aria-label={uiText("预览{{value1}}图片 {{id}}", { value1: angleLabel(image.view_angle ?? 'FRONT'), id: image.id })} aria-pressed={selected?.id === image.id} onClick={() => setSelectedId(image.id)}>
@@ -85,7 +92,6 @@ export function AssetPictures({ type, assetId, images, disabled, primaryDisabled
     </div>
     {selected && <AssetImageParameters type={type} key={`${assetId}:${selected.id}:${selected.file_id}`} assetId={assetId} imageId={selected.id} />}
     <div className="actor-task-summary">{views.map(([angle, label]) => <div key={angle} role="status">{status(angle) && <><span>{uiText(label)}：</span>{status(angle)}</>}</div>)}</div>
-    {<div className="actor-generate-action"><Button type="primary" disabled={disabled} onClick={onGenerate}>{uiText("生成图片")}</Button></div>}
     <Modal title={uiText("图片集合")} open={!!gallery} width={900} onCancel={() => setGallery(undefined)} footer={<Button aria-label={uiText("关闭")} onClick={() => setGallery(undefined)}>{uiText("关闭")}</Button>}>
       <Tabs activeKey={gallery} onChange={setGallery} items={available.map(({ value, label }) => ({ key: value, label, children: <>
         <div className="actor-gallery">{sorted(value).map((image, index) => card(image, index, label))}</div>

@@ -1,4 +1,15 @@
-# Jellyfish — AI Short Drama Studio
+<!-- Modified for Jellyfish-Studio: describe this fork and its direct-import workflow. -->
+# Jellyfish-Studio
+
+基于 [Forget-C/Jellyfish](https://github.com/Forget-C/Jellyfish) 的自有定制版本，优先改善已有素材的导入与复用。保留上游代码历史、作者署名和 Apache-2.0 许可证；定制说明见 [NOTICE](NOTICE)。
+
+- 项目角色、场景和道具可直接通过「新建 → 上传图片」创建，也可从资产库导入。
+- 演员、角色、场景、道具和服装的详情页均可上传图片或从文件库选图，保存后直接使用，无需配置图片模型或提交生成任务。
+- 上传时可维护视角和主图，图片名称默认取自文件名；给已有对象加图时保留原主图，首次加图自动成为主图。
+
+本地前端开发：`pnpm --dir front install --frozen-lockfile`，然后执行 `pnpm --dir front run dev`；后端及存储部署沿用下方上游指南。定制流程回归：`pnpm --dir front run test:browser direct-asset-import`。已运行实例需重新构建前端后才会应用定制代码。
+
+## Jellyfish — AI Short Drama Studio
 
 <p align="center">
   <img src="docs/img/logo.svg" alt="Jellyfish Logo" width="160" />

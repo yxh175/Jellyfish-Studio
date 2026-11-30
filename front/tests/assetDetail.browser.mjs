@@ -1,3 +1,4 @@
+// Modified for Jellyfish-Studio: allow cold dev-server navigation and report failures before cleanup.
 import assert from 'node:assert/strict'
 import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright'
@@ -31,6 +32,7 @@ try {
   browser = await chromium.launch({ headless: true, channel: process.env.PLAYWRIGHT_CHANNEL })
   const page = await browser.newPage({ locale: 'zh-CN', viewport: { width: 1440, height: 900 } })
   page.setDefaultTimeout(7000)
+  page.setDefaultNavigationTimeout(60000)
   const errors = []
   page.on('pageerror', error => {errors.push(error.message); console.error(error.message)})
   await page.addInitScript(() => { window.__ENV = { BACKEND_URL: location.origin } })
@@ -415,4 +417,4 @@ try {
   assert.equal(await page.getByRole('textbox', { name: '名称', exact: true }).isDisabled(), false)
   assert.deepEqual(errors, [])
   console.log('PASS page detail, save/leave recovery, analysis cancellation, removed candidate controls, readonly and responsive layout')
-} finally { await cleanup() }
+} catch (error) { console.error(error); throw error } finally { await cleanup() }

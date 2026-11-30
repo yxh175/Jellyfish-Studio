@@ -1,10 +1,13 @@
-.resource-create-choices { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; width:min(360px,calc(100vw - 48px)); }
-.resource-create-choices > button { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:8px; padding:20px 12px; border:1px solid #e5eaf0; border-radius:8px; background:white; cursor:pointer; color:#263244; }
+/* Modified for Jellyfish-Studio: present creation methods as compact, explicit actions. */
+.resource-create-choices { display:flex; flex-direction:column; gap:8px; width:min(320px,calc(100vw - 48px)); }
+.resource-create-choices > button { display:grid; grid-template-columns:24px minmax(0,1fr); align-items:center; gap:4px 8px; padding:12px; text-align:left; border:1px solid #e5eaf0; border-radius:8px; background:white; cursor:pointer; color:#263244; }
+.resource-create-choices > button > .anticon { grid-row:1 / 3; font-size:18px; }
+.resource-create-choices > button > span:last-child { grid-column:2; }
 .resource-create-choices > button:hover { background:#f2f6fc; border-color:#9db6dc; }
 .resource-create-choices > button:focus-visible { outline:2px solid #245fc5; outline-offset:2px; }
 .resource-create-choices > button > span:last-child { color:#667085; font-size:12px; }
 .resource-upload-form,.resource-import-form { padding:20px; border-radius:12px; background:white; }
-.resource-upload-heading { display:flex; align-items:center; justify-content:space-between; gap:12px; }
+.resource-upload-heading { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px; }
 .resource-upload-form { font-size:13px; }
 .resource-upload-heading strong { font-weight:600; }
 .resource-upload-heading span,.resource-upload-hint { color:var(--app-muted,#536174); font-size:12px; }
