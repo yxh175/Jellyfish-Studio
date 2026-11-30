@@ -1,0 +1,27 @@
+/* Jellyfish-Studio: give the native graph room; keep source and history in this scene. */
+.scene-comfy-workbench { display:flex; flex-direction:column; gap:12px; min-width:0; }
+.comfy-config-heading { display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
+.comfy-config-heading > .ant-input { flex:1; min-width:180px; max-width:480px; }
+.comfy-config-heading > span:not(.ant-tag) { color:var(--app-muted,#536174); font-size:12px; }
+.comfy-native-frame { width:100%; height:max(560px,calc(100dvh - 280px)); border:1px solid var(--app-border,#dce4ee); border-radius:8px; background:#171717; }
+.comfy-basis { display:grid; gap:12px; }
+.comfy-basis > p { white-space:pre-wrap; max-height:220px; overflow-y:auto; margin:0; }
+.comfy-run-heading { display:flex; justify-content:space-between; align-items:center; gap:12px; }
+.comfy-run-heading h3 { font-size:15px; margin:8px 0; }
+.comfy-run-history { display:grid; gap:12px; padding-block:8px 24px; }
+.comfy-run-item { background:var(--app-surface,#fff); border:1px solid var(--app-border,#dce4ee); border-radius:8px; padding:12px; display:grid; gap:10px; }
+.comfy-run-item > div:first-child { display:flex; align-items:center; flex-wrap:wrap; gap:8px; font-size:12px; }
+.comfy-run-item strong { font-size:13px; }
+.comfy-artifacts { display:grid; grid-template-columns:repeat(auto-fill,minmax(200px,1fr)); gap:12px; }
+.comfy-artifacts > div { display:flex; flex-direction:column; gap:6px; min-width:0; }
+.comfy-artifacts :is(img,video) { width:100%; max-height:280px; object-fit:contain; background:#171717; }
+.comfy-artifacts audio { width:100%; }
+.comfy-artifacts a { overflow-wrap:anywhere; }
+.comfy-asset-choices { display:grid; gap:12px; }
+.comfy-asset-images { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
+.comfy-asset-images .ant-btn { height:auto; display:flex; flex-direction:column; padding:8px; gap:6px; }
+.comfy-asset-images img { width:100%; height:160px; object-fit:contain; }
+.comfy-workflow-select { width:100%; }
+.management-comfy-toolbar .management-storyboard-actions { flex-shrink:1; max-width:100%; }
+.management-comfy-toolbar .management-storyboard-actions > .ant-space { max-width:100%; }
+@media(max-width:600px) { .comfy-native-frame { height:65dvh; min-height:420px; } .comfy-config-heading > .ant-input { max-width:none; } }

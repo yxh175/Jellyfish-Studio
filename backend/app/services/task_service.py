@@ -22,6 +22,7 @@ SUBMISSION_IN_FLIGHT = 'submission_in_flight'
 SUBMISSION_UNKNOWN = 'submission_unknown'
 REMOTE_CANCEL_SENT = {"cancel_sending", "cancel_accepted"}
 TASK_KINDS = frozenset({
+    'comfy_workflow',
     "text_chat", "canvas_check", AUTO_CHECK_DISPATCH, "image_generation", "video_generation",
     "script_consistency",
     "script_character_portrait", "script_prop_info", "script_scene_info", "script_costume_info",
@@ -30,6 +31,8 @@ TASK_KINDS = frozenset({
     "directing_design", "directing_review", "directing_review_revision",
 })
 MEDIA_KINDS = frozenset({"image_generation", "video_generation"})
+# Native workflows may publish a heterogeneous number of artifacts.
+REMOTE_KINDS = MEDIA_KINDS | {'comfy_workflow'}
 Delivery = Callable[[AsyncSession, Task], Awaitable[None]]
 
 
@@ -56,7 +59,7 @@ class TaskService:
         if kind not in TASK_KINDS:
             raise ValueError(f"unsupported task kind: {kind}")
         mode = TaskExecutionMode(execution_mode)
-        if mode is TaskExecutionMode.remote and kind not in MEDIA_KINDS:
+        if mode is TaskExecutionMode.remote and kind not in REMOTE_KINDS:
             raise ValueError("only media tasks support remote execution")
         if retry_of_task_id and await self.db.get(Task, retry_of_task_id) is None:
             raise ValueError("retry source task not found")

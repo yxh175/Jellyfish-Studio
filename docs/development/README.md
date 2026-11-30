@@ -17,6 +17,7 @@
 
 ## 设计
 
+- [场次原生 ComfyUI 工作台](design/scene-comfy-native.md)
 - [章节划分与场次版本设计](design/chapter-and-scene-versions.md)
 - [旧场次设计、生产与交付交互参考](design/scene-production.md)
 - [场次工作台与共同画布设计](design/shared-canvas-workbench.md)
@@ -68,6 +69,7 @@
 
 ## 开发与维护指南
 
+- [接入本机 ComfyUI 与场次制作](guides/scene-comfy-setup.md)
 - [本地开发](guides/local-development.md)
 - [贡献指南](guides/contributing.md)
 - [前端说明](guides/frontend.md)

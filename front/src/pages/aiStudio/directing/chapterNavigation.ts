@@ -1,8 +1,8 @@
-export type WorkbenchManagementStep = 'division' | 'objects' | 'storyboard'
+export type WorkbenchManagementStep = 'division' | 'objects' | 'storyboard' | 'comfy'
 export const chapterCompositionRetired = { chapterCompositionRetired: true }
 
 export function managementStep(value?: string | null): WorkbenchManagementStep | undefined {
-  return value === 'division' || value === 'objects' || value === 'storyboard' ? value : undefined
+  return value === 'division' || value === 'objects' || value === 'storyboard' || value === 'comfy' ? value : undefined
 }
 
 type ChapterBrowse = { chapter?: string; sequence?: string; query?: string; top?: number; sourceTop?: number; page?: number

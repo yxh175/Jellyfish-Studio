@@ -24,6 +24,10 @@ class Settings(BaseSettings):
     app_name: str = "Jellyfish API"
     debug: bool = False
 
+    # Jellyfish-Studio: browser editor origin is stored per scene; this server-only
+    # address controls native workflow execution and is never supplied by clients.
+    comfyui_url: str = 'http://host.docker.internal:8188'
+
     # API
     api_v1_prefix: str = "/api/v1"
 

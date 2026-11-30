@@ -8,6 +8,7 @@ Modifications maintained in https://github.com/yxh175/Jellyfish-Studio:
 - Direct image uploads when creating project characters, scenes and props.
 - Uploads and file-library image selection in existing resource details.
 - Import recovery, accessible creation controls and browser regression coverage.
+- Native ComfyUI scene workflows, project image bindings and archived task outputs.
 
 Modified source files include Jellyfish-Studio change notices. Original
 copyright and attribution notices are retained. This fork is maintained

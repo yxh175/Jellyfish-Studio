@@ -58,7 +58,7 @@ from app.services.script_processing_worker import generate_script_result
 from app.services.studio.experiment_messages import ExperimentMessageDraft, append_experiment_messages
 from app.services.task_service import (
     REMOTE_CANCEL_SENT,
-    AUTO_CHECK_DISPATCH, MEDIA_KINDS, SUBMISSION_UNKNOWN, TASK_KINDS, TaskService, utcnow,
+    AUTO_CHECK_DISPATCH, MEDIA_KINDS, REMOTE_KINDS, SUBMISSION_UNKNOWN, TASK_KINDS, TaskService, utcnow,
 )
 
 logger = logging.getLogger(__name__)
@@ -203,8 +203,8 @@ class TaskWorker:
             remote_count = await db.scalar(select(func.count()).select_from(Task).where(
                 Task.status == "running", Task.execution_mode == "remote", Task.stage != SUBMISSION_UNKNOWN,
             )) or 0
-            for phase, kinds, capacity in (("text", TASK_KINDS - MEDIA_KINDS, self.limits.text),
-                                           ("submit", MEDIA_KINDS, self.limits.submit)):
+            for phase, kinds, capacity in (("text", TASK_KINDS - REMOTE_KINDS, self.limits.text),
+                                           ("submit", REMOTE_KINDS, self.limits.submit)):
                 occupied = {task_id for task_id, current in self.phases.items() if current == phase}
                 if phase == "text":
                     occupied.update(self.text_threads)
@@ -212,6 +212,8 @@ class TaskWorker:
                 for _ in range(max(0, available)):
                     stmt = select(Task).where(Task.status == "queued", Task.kind.in_(kinds),
                         or_(Task.deadline_at.is_(None), Task.deadline_at > utcnow()), Task.cancel_requested_at.is_(None))
+                    if await db.scalar(select(Task.id).where(Task.kind == 'comfy_workflow', Task.status == 'running').limit(1)):
+                        stmt = stmt.where(Task.kind != 'comfy_workflow')
                     if remote_count >= self.limits.remote:
                         stmt = stmt.where(Task.execution_mode == "direct")
                     task = await db.scalar(stmt.order_by(Task.created_at, Task.id).limit(1).with_for_update(skip_locked=True))
@@ -278,10 +280,14 @@ class TaskWorker:
                 task = await self._load(task_id)
                 if task is None:
                     return
-                if task.kind == AUTO_CHECK_DISPATCH:
-                    from app.services.generation_canvas.automatic_checks import dispatch_automatic_checks
-                    async with self.sessions.begin() as db:
-                        await dispatch_automatic_checks(db, task)
+                if task.kind in {'comfy_workflow', AUTO_CHECK_DISPATCH}:
+                    if task.kind == 'comfy_workflow':
+                        from app.services.scene_comfy.execution import ComfyExecutor
+                        await ComfyExecutor(self.sessions, self.client, self.worker_id).submit(task)
+                    else:
+                        from app.services.generation_canvas.automatic_checks import dispatch_automatic_checks
+                        async with self.sessions.begin() as db:
+                            await dispatch_automatic_checks(db, task)
                     return
                 if task.kind not in MEDIA_KINDS:
                     await self._text(task)
@@ -357,6 +363,10 @@ class TaskWorker:
             async with asyncio.timeout(self.limits.execution_seconds):
                 task = await self._load(task_id, handle_remote_cancel=True)
                 if task is None:
+                    return
+                if task.kind == 'comfy_workflow':
+                    from app.services.scene_comfy.execution import ComfyExecutor
+                    await ComfyExecutor(self.sessions, self.client, self.worker_id).poll(task)
                     return
                 cfg = restore_media_config(task)
                 provider = bind_media_provider(cfg, client=self.client)

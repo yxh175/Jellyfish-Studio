@@ -6,6 +6,7 @@
 | --- | --- | --- |
 | 后端 | `DATABASE_URL` | MySQL 异步连接，迁移和运行需指向预期数据库 |
 | 后端 | `CORS_ORIGINS` | 允许访问 API 的前端来源，逗号分隔 |
+| 后端与 Worker | `COMFYUI_URL` | 场次工作流的执行地址；Docker Desktop 默认 `http://host.docker.internal:8188`，浏览器编辑器地址在场次内单独配置 |
 | 画布 MCP | `MCP_ENABLED`、`MCP_SECRET_KEY` | 开关默认开启。配置非空密钥后注册 `/mcp`，客户端以 Bearer 密钥访问全部画布。 |
 | 对象存储 | `S3_ENDPOINT_URL`、`S3_REGION_NAME`、`S3_BUCKET_NAME`、`S3_BASE_PATH` | S3 兼容服务地址、区域、桶和对象前缀 |
 | 孤儿对象扫描 | `S3_ORPHAN_CLEANUP_SCOPE` | 默认为空。仅当授权值与当前 Worker 的数据库和存储命名空间一致时才扫描。 |

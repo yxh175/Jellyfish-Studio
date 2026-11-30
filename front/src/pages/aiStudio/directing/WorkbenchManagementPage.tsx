@@ -14,6 +14,7 @@ import {
 import { apiErrorMessage } from '../../../services/apiErrorMessage'
 import { SceneObjectPreparation } from './SceneObjectPreparation'
 import { WorkbenchCanvasCards } from './WorkbenchCanvasCards'
+import { SceneComfyWorkbench } from './SceneComfyWorkbench'
 import { WorkbenchDivisionStep } from './WorkbenchDivisionStep'
 import { useWorkspaceDraftStatus, WorkspaceDrafts } from './WorkspaceDrafts'
 import './workbench-management.css'
@@ -21,6 +22,7 @@ import './workbench-management.css'
 type ProductionStep = Exclude<WorkbenchManagementStep, 'division'>
 const steps: { id: WorkbenchManagementStep; label: string }[] = [
   { id: 'division', label: '场次划分' },
+  { id: 'comfy', label: 'ComfyUI 制作' },
   { id: 'objects', label: '对象参考' },
   { id: 'storyboard', label: '分镜画布' },
 ]
@@ -132,7 +134,7 @@ function ChapterManagement({ projectId, chapterId }: { projectId: string; chapte
   const rememberedStep = remembered.managementStep
   const initialStep = (scene?: WorkbenchSceneSummary): ProductionStep =>
     scene?.id === rememberedScene?.id && rememberedStep && rememberedStep !== 'division'
-      ? rememberedStep : scene?.canvas_count ? 'storyboard' : 'objects'
+      ? rememberedStep : scene?.canvas_count ? 'storyboard' : 'comfy'
   const step = explicitStep && explicitStep !== 'division' ? explicitStep : initialStep(selected)
   const returnSearch = typeof state?.managementReturn === 'string' ? state.managementReturn : undefined
   const divisionTarget = current.find(scene => scene.id === explicitId)?.id
@@ -302,7 +304,7 @@ function ChapterManagement({ projectId, chapterId }: { projectId: string; chapte
       <div className="management-content">
         <PageToolbar className="management-toolbar">
           <div className="management-identity">
-            <h2 id="management-current-scene" ref={regionHeading} tabIndex={-1}>{step === 'objects' ? uiText("对象参考") : uiText("分镜画布")}</h2>
+            <h2 id="management-current-scene" ref={regionHeading} tabIndex={-1}>{step === 'comfy' ? uiText('ComfyUI 制作') : step === 'objects' ? uiText("对象参考") : uiText("分镜画布")}</h2>
           </div>
           <div ref={picker} className="management-title-scenes" role="group" aria-label={uiText("选择场次")}>
             {!compact && !historical && visibleScenes.map(scene => <Button key={scene.id} type="text" aria-pressed={selected?.id === scene.id} title={`${scene.position + 1}. ${scene.title}`} onClick={() => { if (selected?.id !== scene.id) drafts.transition(() => select(scene.id, step)) }}>{scene.position + 1}. {scene.title}</Button>)}
@@ -321,7 +323,7 @@ function ChapterManagement({ projectId, chapterId }: { projectId: string; chapte
             </Dropdown>}
           </div>
         </PageToolbar>
-        {!!selected && <div className="management-browse-toolbar">
+        {!!selected && <div className={`management-browse-toolbar${step === 'comfy' ? ' management-comfy-toolbar' : ''}`}>
           <div ref={setFilterHost} className="management-filter-host" />
           {step === 'objects' ? <div className="management-object-actions" ref={setObjectActions} /> : <div className="management-storyboard-actions" ref={setStoryboardActions} />}
         </div>}
@@ -330,6 +332,7 @@ function ChapterManagement({ projectId, chapterId }: { projectId: string; chapte
           {invalidScene && <Alert type="error" showIcon message={uiText("此场次不属于当前章节或已不可用")} />}
           {!selected && !invalidScene && <p>{current.length ? uiText("请选择当前场次继续制作。") : uiText("本章没有当前场次，可从历史场次查看已有内容。")}</p>}
           {selected && <section key={selected.id} className="management-scene-production" aria-labelledby="management-current-scene">
+            {step === 'comfy' && <SceneComfyWorkbench {...{ projectId, chapterId, historical }} key={selected.id} sequenceId={selected.id} actionHost={storyboardActions} />}
             {step === 'objects' && <SceneObjectPreparation {...{ projectId, chapterId }} sequenceId={selected.id}
               editable={!historical && !!selected.source_excerpt.trim()}
               management={{ host: objectActions, filterHost, notices: <>{loadError}{retiredNotice}{sceneNotices}</>,

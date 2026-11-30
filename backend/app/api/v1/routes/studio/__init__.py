@@ -1,6 +1,7 @@
 """Studio 模块路由聚合（按子模块拆分，避免单文件过大）。"""
 
 from fastapi import APIRouter
+from app.api.v1.routes.studio import scene_comfy
 
 from app.api.v1.routes.studio import (
     chapters,
@@ -22,6 +23,7 @@ from app.api.v1.routes.studio import (
 )
 
 router = APIRouter()
+router.include_router(scene_comfy.router)
 
 router.include_router(directing.router)
 router.include_router(lab_chat.router, prefix="/chat/sessions/lab", tags=["chat"])

@@ -92,6 +92,7 @@ services:
       DEBUG: "false"
       API_V1_PREFIX: /api/v1
       # S3 / RustFS
+      COMFYUI_URL: ${COMFYUI_URL:-http://host.docker.internal:8188}
       <<: *storage-env
       # CORS
       CORS_ORIGINS: http://localhost:7788,http://127.0.0.1:7788
@@ -120,6 +121,7 @@ services:
       DEBUG: "false"
       API_V1_PREFIX: /api/v1
       <<: *storage-env
+      COMFYUI_URL: ${COMFYUI_URL:-http://host.docker.internal:8188}
       CORS_ORIGINS: http://localhost:7788,http://127.0.0.1:7788
       OPENAI_API_KEY: ${OPENAI_API_KEY-}
     depends_on:

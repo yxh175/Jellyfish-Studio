@@ -6,6 +6,7 @@ from app.models.approval import ApprovalSubject, ApprovalRequest, ApprovalDecisi
 from app.models.canvas_edit_approval import CanvasEditApprovalExecution, CanvasEditApprovalSnapshot
 from app.models.canvas_generation_approval import CanvasGenerationApproval
 from app.models.task import Task, TaskInput, TaskOutput
+from app.models.scene_comfy import SceneComfyWorkflow, SceneComfySubmission
 from app.models.directing import Sequence, DirectingRevision, RevisionDependency, Take, CutTakeReference, DirectingAction
 
 from app.models.llm import Model, ModelSettings, Provider
@@ -36,6 +37,7 @@ from app.models.studio import (
 )
 
 __all__ = [
+    'SceneComfyWorkflow', 'SceneComfySubmission',
     "Sequence", "DirectingRevision", "RevisionDependency", "Take", "CutTakeReference", "DirectingAction",
     "ApprovalSubject", "ApprovalRequest", "ApprovalDecision",
     "CanvasEditApprovalExecution", "CanvasEditApprovalSnapshot", "CanvasGenerationApproval",

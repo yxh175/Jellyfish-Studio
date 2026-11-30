@@ -68,6 +68,8 @@ try {
   const steps = page.getByRole('navigation', { name: '制作步骤' })
   await page.goto(location)
   await steps.waitFor()
+  await page.getByRole('heading', { name: 'ComfyUI 制作', exact: true }).waitFor()
+  await steps.getByRole('button', { name: '对象参考', exact: true }).click()
   await page.getByRole('heading', { name: '对象参考', exact: true }).waitFor()
   assert.equal(Math.round((await page.locator('.management-flow-sidebar').boundingBox()).width), 216)
   await page.locator('.management-flow-sidebar').getByRole('button', { name: '返回章节列表', exact: true }).waitFor()
