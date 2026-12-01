@@ -9,6 +9,7 @@ from app.core import storage
 from app.models.studio import FileItem, FileUsage
 from app.models.task import TaskOutput
 from app.services.task_service import TaskService, utcnow
+from app.services.scene_comfy import production
 
 
 def artifacts_from_history(history):
@@ -50,6 +51,11 @@ class ComfyExecutor:
         self.worker_id = worker_id
 
     async def submit(self, task):
+        async with self.sessions.begin() as db:
+            if await production.skip_completed_before_submission(db, task):
+                await TaskService(db).request_cancel(task.id, reason='场次已完成或已退出当前划分，跳过排队任务')
+                await TaskService(db).finish(task.id, cancelled=True)
+                return
         snapshot = task.input_snapshot
         base = snapshot['comfy_url']
         graph = deepcopy(snapshot['prompt'])
@@ -70,11 +76,24 @@ class ComfyExecutor:
             if response.json().get('name') != filename:
                 raise HTTPException(422, 'ComfyUI 未保留参考图片名称，请重新选图')
         async with self.sessions.begin() as db:
+            if await production.skip_completed_before_submission(db, task):
+                await TaskService(db).request_cancel(task.id, reason='场次已完成或已退出当前划分，跳过排队任务')
+                await TaskService(db).finish(task.id, cancelled=True)
+                return
             if not await TaskService(db).begin_provider_submission(task.id, worker_id=self.worker_id):
                 return
+        await self._send_prompt(task, graph, base)
+
+    async def _send_prompt(self, task, graph, base):
+        """Distinguish a connection never made from an uncertain accepted request."""
+        snapshot = task.input_snapshot
         try:
             response = await self.client.post(base + '/prompt', json={'prompt': graph, 'client_id': f'jellyfish-{task.id}',
                 'extra_data': {'extra_pnginfo': {'workflow': snapshot['workflow']}, 'jellyfish_task_id': task.id}})
+        except (httpx.ConnectError, httpx.ConnectTimeout, httpx.PoolTimeout):
+            async with self.sessions.begin() as db:
+                await TaskService(db).finish(task.id, error_code='comfy_unavailable', error='无法连接 ComfyUI，请确认执行地址与服务状态后重试')
+            return
         except httpx.TransportError:
             async with self.sessions.begin() as db:
                 await TaskService(db).mark_provider_submission_unknown(task.id)
@@ -162,4 +181,9 @@ class ComfyExecutor:
                 db.add(FileUsage(file_id=file_id, project_id=task.project_id, chapter_id=task.input_snapshot['chapter_id'],
                     usage_kind='api', source_ref=f'comfy-task:{task.id}'))
         async with self.sessions.begin() as db:
-            await TaskService(db).finish(task.id, result={'prompt_id': identity, 'artifact_count': len(descriptors)})
+            # Same Sequence -> Task lock order as API submissions and manual marks.
+            from app.models.directing import Sequence
+            from sqlalchemy import select
+            await db.scalar(select(Sequence).where(Sequence.id == task.target_id).with_for_update())
+            finished = await TaskService(db).finish(task.id, result={'prompt_id': identity, 'artifact_count': len(descriptors)})
+            await production.complete_task(db, finished)

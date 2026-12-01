@@ -3,6 +3,7 @@
 /* tslint:disable */
 /* eslint-disable */
 import type { ComfyBinding } from './ComfyBinding';
+import type { ComfyProductionRead } from './ComfyProductionRead';
 export type ComfyWorkflowRead = {
     sequence_id: string;
     revision?: number;
@@ -15,4 +16,5 @@ export type ComfyWorkflowRead = {
     source_excerpt?: string;
     source_changed?: boolean;
     editable?: boolean;
+    production?: ComfyProductionRead;
 };

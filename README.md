@@ -6,7 +6,7 @@
 - 项目角色、场景和道具可直接通过「新建 → 上传图片」创建，也可从资产库导入。
 - 演员、角色、场景、道具和服装的详情页均可上传图片或从文件库选图，保存后直接使用，无需配置图片模型或提交生成任务。
 - 上传时可维护视角和主图，图片名称默认取自文件名；给已有对象加图时保留原主图，首次加图自动成为主图。
-- 章节场次新增「ComfyUI 制作」：选择本机工作流，在原生节点编辑器中配置，独立保存每场、选用项目图片、试跑并归档成果。[接入指南](docs/development/guides/scene-comfy-setup.md) · [代码方案](docs/development/design/scene-comfy-native.md)。
+- 章节场次提供「ComfyUI 制作」：原生节点编辑、独立保存、本场资产优先选图、试跑与成果归档；通过完成标记控制章节队列，已完成跳过，未完成按顺序执行。[接入指南](docs/development/guides/scene-comfy-setup.md) · [代码方案](docs/development/design/scene-comfy-native.md)。
 
 本地前端开发：`pnpm --dir front install --frozen-lockfile`，然后执行 `pnpm --dir front run dev`；后端及存储部署沿用下方上游指南。定制流程回归：`pnpm --dir front run test:browser direct-asset-import`。已运行实例需重新构建前端后才会应用定制代码。
 

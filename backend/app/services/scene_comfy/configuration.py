@@ -11,6 +11,7 @@ from app.models.task import Task, TaskOutput
 from app.services.studio.files import require_available_file
 from app.services.studio.entity_specs import entity_spec
 from app.services.task_service import TaskService
+from app.services.scene_comfy import production
 
 
 async def require_scene(db, project_id, chapter_id, sequence_id, *, editable=False):
@@ -28,10 +29,12 @@ async def read_configuration(db, project_id, chapter_id, sequence_id):
     scene = await require_scene(db, project_id, chapter_id, sequence_id)
     row = await db.get(SceneComfyWorkflow, sequence_id)
     if row is None:
-        return ComfyWorkflowRead(sequence_id=sequence_id, name=scene.title, source_excerpt=scene.source_text, editable=scene.is_current)
+        return ComfyWorkflowRead(sequence_id=sequence_id, name=scene.title, source_excerpt=scene.source_text, editable=scene.is_current,
+            production=await production.read_production(db, project_id, sequence_id))
     return ComfyWorkflowRead(sequence_id=sequence_id, revision=row.revision, name=row.name, editor_url=row.editor_url,
         notes=row.notes, workflow=row.workflow, prompt=row.prompt, bindings=row.bindings, source_excerpt=row.source_excerpt,
-        source_changed=row.source_excerpt != scene.source_text, editable=scene.is_current)
+        source_changed=row.source_excerpt != scene.source_text, editable=scene.is_current,
+        production=await production.read_production(db, project_id, sequence_id, row))
 
 
 async def project_owns_image(db, project_id, file_id):
@@ -50,6 +53,7 @@ async def project_owns_image(db, project_id, file_id):
 async def save_configuration(db, project_id, chapter_id, sequence_id, body):
     scene = await require_scene(db, project_id, chapter_id, sequence_id, editable=True)
     row = await db.get(SceneComfyWorkflow, sequence_id, populate_existing=True)
+    previous_fingerprint = production.input_fingerprint(row)
     if (row.revision if row else 0) != body.expected_revision:
         raise HTTPException(409, '本场配置已在其他窗口更新，请保留草稿并重新载入后核对')
     if not body.name.strip():
@@ -76,6 +80,8 @@ async def save_configuration(db, project_id, chapter_id, sequence_id, body):
         for field, value in values.items():
             setattr(row, field, value)
         row.revision += 1
+    if previous_fingerprint != production.input_fingerprint(row):
+        production.clear_completion(await production.state_for_write(db, sequence_id))
     source_ref = f'comfy-config:{sequence_id}'
     await db.execute(delete(FileUsage).where(FileUsage.source_ref == source_ref, FileUsage.project_id == project_id))
     for file_id in {binding.file_id for binding in body.bindings}:
@@ -98,13 +104,20 @@ async def submit_run(db, project_id, chapter_id, sequence_id, body):
         raise HTTPException(409, '请先保存并核对本场工作流配置')
     if not row.prompt:
         raise HTTPException(422, '本场尚无执行节点，请先配置工作流再试跑')
+    if await production.active_task(db, sequence_id):
+        raise HTTPException(409, '本场已有排队或运行中的任务，请等待结束后再提交')
     for binding in row.bindings:
         await require_available_file(db, file_id=binding['file_id'], expected_type='image')
+    state = await production.state_for_write(db, sequence_id)
+    if await production.is_completed(db, row, state):
+        production.clear_completion(state)
     snapshot = dict(comfy_url=settings.comfyui_url.rstrip('/'), name=row.name, revision=row.revision,
+        input_fingerprint=production.input_fingerprint(row), generation_epoch=state.generation_epoch,
         chapter_id=chapter_id, workflow=row.workflow, prompt=row.prompt, bindings=row.bindings,
         source_excerpt=row.source_excerpt, notes=row.notes)
     task = await TaskService(db).submit(kind='comfy_workflow', snapshot=snapshot, title=f'ComfyUI · {scene.title}',
         target_type='directing_sequence', target_id=sequence_id, project_id=project_id, execution_mode='remote',
+        queue_timeout_seconds=7 * 86400,
         inputs=[(f"comfy.{binding['node_id']}.{binding['input_name']}", index, binding['file_id']) for index, binding in enumerate(row.bindings)])
     db.add(SceneComfySubmission(sequence_id=sequence_id, request_id=body.request_id, revision=row.revision, task_id=task.id))
     await db.flush()

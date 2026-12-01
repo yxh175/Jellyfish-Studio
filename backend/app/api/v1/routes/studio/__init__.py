@@ -24,6 +24,7 @@ from app.api.v1.routes.studio import (
 
 router = APIRouter()
 router.include_router(scene_comfy.router)
+router.include_router(scene_comfy.chapter_router)
 
 router.include_router(directing.router)
 router.include_router(lab_chat.router, prefix="/chat/sessions/lab", tags=["chat"])
