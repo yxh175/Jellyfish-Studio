@@ -197,24 +197,23 @@ test('graph loads are serialized across leases so a late load never replaces the
   assert.equal(state.sent.at(-1).payload.result.workflow.nodes[0].id, 2)
 })
 
-test('asset drop reports graph coordinates and existing LoadImage targets only', async () => {
+test('parent drop coordinates resolve to graph coordinates and existing LoadImage targets only', async () => {
   const state = await native()
   await state.receive('attach', { sceneId:'a', workflow:null })
-  state.app.canvas = { graph:state.app.graph, canvas:{getBoundingClientRect:()=>({left:10,top:20})}, ds:{scale:2,offset:[5,10]} }
+  state.app.canvas = { graph:state.app.graph, canvas:{getBoundingClientRect:()=>({left:10,top:20,right:510,bottom:420})}, ds:{scale:2,offset:[5,10]} }
   let node
   state.app.graph.getNodeOnPos = () => node
-  const event = { clientX:210,clientY:220,preventDefault(){},stopImmediatePropagation(){},
-    dataTransfer:{types:['application/x-jellyfish-file'],getData:()=>JSON.stringify({fileId:'image-a',nonce:'once'})} }
-  state.handlers.get('drop')(event)
-  assert.equal(state.sent.at(-1).type,'asset-drop')
-  assert.deepEqual([...state.sent.at(-1).payload.position],[95,90])
-  node = {id:7,type:'LoadImage'}; state.handlers.get('drop')(event)
-  assert.equal(state.sent.at(-1).payload.nodeId,'7')
-  node.type = 'SaveImage'; state.handlers.get('drop')(event)
-  assert.equal(state.sent.at(-1).type,'bridge-error')
+  await state.receive('image-drop-target',{x:210,y:220})
+  assert.deepEqual([...state.sent.at(-1).payload.result.position],[95,90])
+  node = {id:7,type:'LoadImage'}; await state.receive('image-drop-target',{x:210,y:220})
+  assert.equal(state.sent.at(-1).payload.result.nodeId,'7')
+  node.type = 'SaveImage'; await state.receive('image-drop-target',{x:210,y:220})
+  assert.match(state.sent.at(-1).payload.error,/LoadImage/)
+  await state.receive('image-drop-target',{x:-1,y:220})
+  assert.match(state.sent.at(-1).payload.error,/画布内/)
   await state.receive('detach')
-  const count = state.sent.length; state.handlers.get('drop')(event)
-  assert.equal(state.sent.length,count)
+  await state.receive('image-drop-target',{x:210,y:220})
+  assert.match(state.sent.at(-1).payload.error,/已切换/)
 })
 
 test('image insertion uploads actual bytes, positions new nodes and replaces existing image widgets', async () => {
@@ -245,6 +244,7 @@ test('persistent iframe is reused across shots and routes; stale consumers canno
   const context=vm.createContext({
     document:{createElement:()=>({style:{},remove(){this.removed=true}}),body:{append:frame=>frames.push(frame)}},
     nativeBridge:(_frame,_origin,_session,event)=>{const client={event,notify(){},request:async()=>({}),close(){}};clients.push(client);return client},
+    createImageDropZone:()=>({align(){},cancel(){},close(){},begin(){}}),
     editorAddress:(endpoint,id)=>({url:endpoint+'?session='+id,origin:new URL(endpoint).origin}),
     URL,crypto:globalThis.crypto,queueMicrotask,innerWidth:1200,innerHeight:800,
     getComputedStyle:()=>({overflowX:'visible',overflowY:'visible'}),ResizeObserver:class{observe(){}disconnect(){}},
@@ -254,7 +254,7 @@ test('persistent iframe is reused across shots and routes; stale consumers canno
   vm.runInContext(source+'\nthis.acquire = acquireComfyEditor;',context)
   const anchor={parentElement:null,getBoundingClientRect:()=>({left:200,top:100,right:1000,bottom:700,width:800,height:600})}
   const a=context.acquire(anchor,'http://127.0.0.1:8188','',()=>{})
-  clients[0].event('ready',{version:2})
+  clients[0].event('ready',{version:3})
   let resolve
   clients[0].request=type=>type === 'snapshot' ? new Promise(done=>{resolve=done}) : Promise.resolve({})
   const late=a.request('snapshot'); a.close()

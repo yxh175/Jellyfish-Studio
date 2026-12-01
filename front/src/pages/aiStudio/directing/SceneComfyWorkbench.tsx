@@ -12,7 +12,7 @@ import { ComfySceneAssets } from './ComfySceneAssets'
 import { ComfyChapterQueue } from './ComfyChapterQueue'
 import { editorAddress, type NativeSnapshot } from './comfyBridge'
 import { acquireComfyEditor } from './comfyEditorSession'
-import type { DragEvent } from 'react'
+import type { PointerEvent } from 'react'
 import { comfyExecutionApi } from './comfyExecutionApi'
 import { ComfyShotSync, type EditableInputs } from './ComfyShotSync'
 import './scene-comfy.css'
@@ -47,6 +47,7 @@ export function SceneComfyWorkbench({ projectId, chapterId, sequenceId, historic
   const [ready, setReady] = useState(false), [loaded, setLoaded] = useState(false)
   const [busy, setBusy] = useState(false), [dirty, setDirty] = useState(false)
   const [error, setError] = useState(''), [bridgeError, setBridgeError] = useState('')
+  const [imageNotice, setImageNotice] = useState('')
   const [retry, setRetry] = useState(0)
   const [bindings, setBindings] = useState<ComfyBinding[]>([])
   const [runs, setRuns] = useState<ComfyRunRead[]>([])
@@ -61,7 +62,6 @@ export function SceneComfyWorkbench({ projectId, chapterId, sequenceId, historic
   })
   const frame = useRef<HTMLDivElement>(null)
   const bridge = useRef<ReturnType<typeof acquireComfyEditor>>()
-  const drag = useRef<{ nonce: string; fileId: string; label: string; expires: number }>()
   const insertRef = useRef<(id: string, label: string, target?: { nodeId?: string; position?: number[] }) => Promise<void>>()
   const operation = useRef(false), mounted = useRef(true)
   const runRef = useRef<() => Promise<void>>()
@@ -128,13 +128,6 @@ export function SceneComfyWorkbench({ projectId, chapterId, sequenceId, historic
         }).catch(cause => { if (active) setBridgeError(apiErrorMessage(cause)) })
       } else if (type === 'changed' && !historical) setDirty(true)
       else if (type === 'run-request' && !historical) void runRef.current?.()
-      else if (type === 'asset-drop' && !historical) {
-        const value = drag.current
-        if (value && payload.nonce === value.nonce && payload.fileId === value.fileId && Date.now() < value.expires) {
-          drag.current = undefined
-          void insertRef.current?.(value.fileId, value.label, { nodeId: payload.nodeId as string | undefined, position: payload.position as number[] | undefined })
-        }
-      }
       else if (type === 'bridge-error') setBridgeError(String(payload.error ?? uiText('桥接连接异常')))
     })
     bridge.current = client
@@ -254,7 +247,7 @@ export function SceneComfyWorkbench({ projectId, chapterId, sequenceId, historic
   const insertImage = async (fileId: string, label: string, target?: { nodeId?: string; position?: number[] }) => {
     if (!bridge.current || operation.current || historical || pending || !loaded) return
     const client = bridge.current
-    operation.current = true; setBusy(true); setError('')
+    operation.current = true; setBusy(true); setError(''); setImageNotice('')
     try {
       const url = buildFileDownloadUrl(fileId)
       if (!url) throw new Error(uiText('参考图片地址无效'))
@@ -263,16 +256,15 @@ export function SceneComfyWorkbench({ projectId, chapterId, sequenceId, historic
       const blob = await response.blob()
       const result = await client.request<{ nodeId: string; filename: string }>('insert-image', { fileId, label, nodeId: target ? target.nodeId : imageTarget || undefined, position: target?.position, mime: blob.type, bytes: await blob.arrayBuffer() })
       setBindings(current => [...current.filter(item => item.node_id !== result.nodeId || (item.input_name ?? 'image') !== 'image'), { file_id: fileId, node_id: result.nodeId, input_name: 'image', filename: result.filename, label }]); setDirty(true)
+      setImageNotice(uiText('已将 {{name}} 放入图片节点 #{{node}}', { name: label, node: result.nodeId }))
     } catch (cause) { setError(apiErrorMessage(cause)) }
     finally { operation.current = false; setBusy(false) }
   }
   insertRef.current = insertImage
-  const startDrag = (event: DragEvent, fileId: string, label: string) => {
-    if (historical || busy || pending || !loaded) { event.preventDefault(); return }
-    const value = { fileId, label, nonce: crypto.randomUUID(), expires: Date.now() + 30000 }
-    drag.current = value
-    event.dataTransfer.setData('application/x-jellyfish-file', JSON.stringify({ fileId, nonce: value.nonce }))
-    event.dataTransfer.effectAllowed = 'copy'
+  const startPointerDrag = (event: PointerEvent<HTMLElement>, fileId: string, label: string) => {
+    if (historical || busy || pending || !loaded) return
+    bridge.current?.beginImagePointerDrag(event.nativeEvent, event.currentTarget,
+      { expires: Date.now() + 30000 }, target => void insertRef.current?.(fileId, label, target))
   }
   const openImagePicker = async () => {
     if (!bridge.current) return
@@ -322,8 +314,9 @@ export function SceneComfyWorkbench({ projectId, chapterId, sequenceId, historic
       <aside className="comfy-asset-rail" aria-label={uiText('工作流参考图片')}>
         <div className="comfy-run-heading"><strong>{uiText('参考图片')}</strong><Button size="small" onClick={() => setPicker(value => !value)} aria-expanded={picker}>{uiText(picker ? '收起' : '展开')}</Button></div>
         <p className="comfy-secondary-text">{uiText('拖到空白处创建图片节点；拖到 LoadImage 替换图片。也可点击图片选择接收位置。')}</p>
+        {imageNotice && <p role="status" className="comfy-secondary-text">{imageNotice}</p>}
         {picker && <ComfyAssetPicker inline projectId={projectId} sceneAssets={sceneAssetProduction?.assets ?? production.assets ?? []} busy={busy || historical || !!pending || !loaded}
-          onDragStart={startDrag} targetControl={<label className="comfy-image-target">{uiText('点击图片放入')}<Select aria-label={uiText('图片接收位置')} disabled={busy} value={imageTarget} onChange={setImageTarget}
+          onPointerDragStart={startPointerDrag} targetControl={<label className="comfy-image-target">{uiText('点击图片放入')}<Select aria-label={uiText('图片接收位置')} disabled={busy} value={imageTarget} onChange={setImageTarget}
             options={[{ value: '', label: uiText('新建图片节点') }, ...imageInputs.map(item => ({ value: item.node_id, label: item.label }))]} /></label>}
           onPlan={() => void openAssets()} onClose={() => setPicker(false)} onSelect={(id, label) => insertImage(id, label)} />}
       </aside>

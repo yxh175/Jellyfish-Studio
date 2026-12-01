@@ -35,7 +35,7 @@ if (origin && session && loopback(origin) && window.parent !== window) {
       let commands = Promise.resolve();
       let runningRequest = false;
       const send = (type, payload = {}, requestId) => window.parent.postMessage({ protocol, session, type, payload: { leaseId, ...payload }, requestId }, origin);
-      announceReady = () => send('ready', { version: 2 });
+      announceReady = () => send('ready', { version: 3 });
       // Only the embedded editor is simplified. Node widgets, context menus and
       // dialogs remain native; workflow selection and execution belong to Jellyfish.
       if (typeof document !== 'undefined') {
@@ -51,6 +51,18 @@ if (origin && session && loopback(origin) && window.parent !== window) {
       }
       const fingerprint = () => JSON.stringify(app.rootGraph?.serialize() ?? app.graph.serialize());
       const graph = () => app.rootGraph ?? app.graph;
+      const imageDropTarget = point => {
+        const canvas = app.canvas;
+        if (canvas?.graph !== graph()) throw new Error('请回到工作流根画布后拖入图片');
+        const rect = canvas.canvas.getBoundingClientRect(), ds = canvas.ds;
+        if (![point.x, point.y].every(Number.isFinite) || point.x < rect.left || point.y < rect.top || point.x >= rect.right || point.y >= rect.bottom) {
+          throw new Error('请将图片放到工作流节点画布内');
+        }
+        const position = [(point.x - rect.left) / ds.scale - ds.offset[0], (point.y - rect.top) / ds.scale - ds.offset[1]];
+        const node = graph().getNodeOnPos(...position);
+        if (node && node.type !== 'LoadImage') throw new Error('请拖到空白处创建图片节点，或拖到 LoadImage 节点替换图片');
+        return { nodeId: node ? String(node.id) : undefined, position };
+      };
       const load = async (workflow, saved = false) => {
         loading = true;
         try {
@@ -176,6 +188,8 @@ if (origin && session && loopback(origin) && window.parent !== window) {
             const response = await api.fetchApi('/userdata/' + encodeURIComponent(path.startsWith('workflows/') ? path : 'workflows/' + path));
             if (!response.ok) throw new Error('工作流读取失败');
             await load(await response.json());
+          } else if (type === 'image-drop-target') {
+            result = imageDropTarget(payload);
           } else if (type === 'insert-image') {
             const extension = ({ 'image/jpeg': '.jpg', 'image/webp': '.webp', 'image/gif': '.gif' })[payload.mime] ?? '.png';
             const filename = `jellyfish-${payload.fileId}${extension}`;
@@ -216,25 +230,6 @@ if (origin && session && loopback(origin) && window.parent !== window) {
         commands = commands.then(() => handle(message));
         return commands;
       });
-      const imageMime = 'application/x-jellyfish-file';
-      const acceptsImage = event => leaseId && event.dataTransfer?.types.includes(imageMime);
-      window.addEventListener('dragover', event => {
-        if (!acceptsImage(event)) return;
-        event.preventDefault(); event.stopImmediatePropagation(); event.dataTransfer.dropEffect = 'copy';
-      }, true);
-      window.addEventListener('drop', event => {
-        if (!acceptsImage(event)) return;
-        event.preventDefault(); event.stopImmediatePropagation();
-        try {
-          if (app.canvas?.graph !== graph()) throw new Error('请回到工作流根画布后拖入图片');
-          const rect = app.canvas.canvas.getBoundingClientRect(), ds = app.canvas.ds;
-          const position = [(event.clientX - rect.left) / ds.scale - ds.offset[0], (event.clientY - rect.top) / ds.scale - ds.offset[1]];
-          const node = graph().getNodeOnPos(...position);
-          if (node && node.type !== 'LoadImage') throw new Error('请拖到空白处创建图片节点，或拖到 LoadImage 节点替换图片');
-          const data = JSON.parse(event.dataTransfer.getData(imageMime));
-          send('asset-drop', { nonce: data.nonce, fileId: data.fileId, nodeId: node ? String(node.id) : undefined, position });
-        } catch (error) { send('bridge-error', { error: error?.message || '图片拖入失败' }); }
-      }, true);
       setInterval(() => {
         if (loading || !leaseId) return;
         try {

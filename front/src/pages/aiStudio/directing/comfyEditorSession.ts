@@ -1,4 +1,5 @@
 import { editorAddress, nativeBridge } from './comfyBridge'
+import { createImageDropZone, type ImageDrag, type ImageDropTarget } from './comfyImageDrag'
 
 type EventHandler = (type: string, payload: Record<string, unknown>) => void
 type Owner = { id: string; anchor: HTMLElement; event: EventHandler; disabled: boolean }
@@ -19,7 +20,7 @@ export function acquireComfyEditor(anchor: HTMLElement, endpoint: string, restar
     const value: Session = { frame, endpoint: normalized, restart, ready: false, bridge: undefined! }
     value.bridge = nativeBridge(frame, address.origin, id, (type, payload) => {
       if (type === 'ready') {
-        if (payload.version !== 2) { value.owner?.event('bridge-error', { error: '请更新 Jellyfish 桥接扩展后重新连接' }); return }
+        if (payload.version !== 3) { value.owner?.event('bridge-error', { error: '请更新 Jellyfish 桥接扩展后重新连接' }); return }
         value.ready = true; value.owner?.event(type, payload)
       } else if (payload.leaseId === value.owner?.id) value.owner?.event(type, payload)
     })
@@ -46,15 +47,15 @@ export function acquireComfyEditor(anchor: HTMLElement, endpoint: string, restar
       pointerEvents: owner.disabled ? 'none' : 'auto',
     })
     current.frame.tabIndex = owner.disabled ? -1 : 0
+    dropZone?.align()
   }
   const observer = new ResizeObserver(place)
   for (let element: HTMLElement | null = anchor; element; element = element.parentElement) observer.observe(element)
   window.addEventListener('scroll', place, true); window.addEventListener('resize', place)
-  place()
   const hello = window.setInterval(() => { if (active() && !current.ready) current.bridge.notify('hello') }, 2000)
-  if (current.ready) queueMicrotask(() => { if (active()) event('ready', { version: 2 }) })
+  if (current.ready) queueMicrotask(() => { if (active()) event('ready', { version: 3 }) })
   else current.bridge.notify('hello')
-  return {
+  const client = {
     notify: current.bridge.notify,
     request<T>(type: string, payload: Record<string, unknown> = {}): Promise<T> {
       if (!active()) return Promise.reject(new Error('镜头编辑会话已切换'))
@@ -63,8 +64,10 @@ export function acquireComfyEditor(anchor: HTMLElement, endpoint: string, restar
         return result
       })
     },
-    setDisabled(value: boolean) { owner.disabled = value; place() },
+    beginImagePointerDrag(event: PointerEvent, element: HTMLElement, value: ImageDrag, apply: (target: ImageDropTarget) => void) { dropZone.beginPointer(event, element, value, apply) },
+    setDisabled(value: boolean) { owner.disabled = value; if (value) dropZone?.cancel(); place() },
     close() {
+      dropZone?.close()
       clearInterval(hello); observer.disconnect()
       window.removeEventListener('scroll', place, true); window.removeEventListener('resize', place)
       if (!active()) return
@@ -72,4 +75,8 @@ export function acquireComfyEditor(anchor: HTMLElement, endpoint: string, restar
       void current.bridge.request('detach', { leaseId: owner.id }).catch(() => undefined)
     },
   }
+  const dropZone: ReturnType<typeof createImageDropZone> = createImageDropZone(current.frame, () => active() && !owner.disabled,
+    point => client.request<ImageDropTarget>('image-drop-target', point), cause => owner.event('bridge-error', { error: cause instanceof Error ? cause.message : String(cause) }))
+  place()
+  return client
 }

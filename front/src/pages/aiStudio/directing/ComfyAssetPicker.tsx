@@ -1,6 +1,6 @@
 // Jellyfish-Studio: prefer scene assets while keeping project and native image choices.
 import { useEffect, useState } from 'react'
-import type { DragEvent, ReactNode } from 'react'
+import type { PointerEvent, ReactNode } from 'react'
 import { Alert, Button, Drawer, Empty, Select, Spin, Tabs } from 'antd'
 import { type ComfySceneAssetRead, type FileRead } from '../../../services/generated'
 import { useUiText } from '../../../uiText'
@@ -10,9 +10,9 @@ import { buildFileDownloadUrl } from '../assets/utils'
 import { apiErrorMessage } from '../../../services/apiErrorMessage'
 import { ComfyProjectAssetSelect, comfyAssetKinds } from './ComfyProjectAssetSelect'
 
-function AssetImages({ selected, onSelect, busy, onDragStart }: {
+function AssetImages({ selected, onSelect, busy, onPointerDragStart }: {
   selected?: ComfySceneAssetRead; onSelect: (id: string, name: string) => Promise<void>; busy: boolean;
-  onDragStart?: (event: DragEvent, id: string, name: string) => void;
+  onPointerDragStart?: (event: PointerEvent<HTMLElement>, id: string, name: string) => void;
 }) {
   const uiText = useUiText()
   const [images, setImages] = useState<ResourcePicture[]>([])
@@ -31,18 +31,19 @@ function AssetImages({ selected, onSelect, busy, onDragStart }: {
   return <>
     {loading ? <Spin aria-label={uiText('读取资产图片')} /> : error ? <Alert type="error" message={error} action={<Button onClick={() => setRetry(value => value + 1)}>{uiText('重试')}</Button>} />
       : !images.length ? <Empty description={uiText('此资产暂无图片，请先上传或准备图片')} /> : <div className="comfy-asset-images">
-        {images.map(image => <Button key={image.id} disabled={busy} draggable={!busy && !!onDragStart} onDragStart={event => onDragStart?.(event, image.file_id!, selected.name)} onClick={() => void onSelect(image.file_id!, selected.name)}>
+        {images.map(image => <Button key={image.id} disabled={busy} onPointerDown={event => { if (!busy) onPointerDragStart?.(event, image.file_id!, selected.name) }} onClick={() => void onSelect(image.file_id!, selected.name)}>
           <img draggable={false} src={buildFileDownloadUrl(image.file_id!)} alt={selected.name} /><span>{image.view_angle}{image.is_primary ? uiText(' · 主图') : ''}</span>
         </Button>)}
       </div>}
   </>
 }
 
-export function ComfyAssetPicker({ projectId, sceneAssets, onPlan, onClose, onSelect, busy, targetControl, inline, onDragStart }: {
+export function ComfyAssetPicker({ projectId, sceneAssets, onPlan, onClose, onSelect, busy, targetControl, inline, onPointerDragStart }: {
   projectId: string; sceneAssets: ComfySceneAssetRead[]; onPlan: () => void;
   onClose: () => void; onSelect: (id: string, name: string) => Promise<void>; busy: boolean;
   targetControl?: ReactNode;
-  inline?: boolean; onDragStart?: (event: DragEvent, id: string, name: string) => void;
+  inline?: boolean;
+  onPointerDragStart?: (event: PointerEvent<HTMLElement>, id: string, name: string) => void;
 }) {
   const uiText = useUiText()
   const [sceneKey, setSceneKey] = useState<string>()
@@ -58,13 +59,13 @@ export function ComfyAssetPicker({ projectId, sceneAssets, onPlan, onClose, onSe
           onChange={setSceneKey} options={available.map(asset => ({ value: asset.kind+':'+asset.entity_id,
             label: `${asset.name} · ${uiText(comfyAssetKinds.find(item => item.value === asset.kind)!.label)}` }))} />}
         <Button disabled={busy} onClick={onPlan}>{uiText('规划本场资产')}</Button>
-        <AssetImages selected={selectedScene} onSelect={onSelect} busy={busy} onDragStart={onDragStart} />
+        <AssetImages selected={selectedScene} onSelect={onSelect} busy={busy} onPointerDragStart={onPointerDragStart} />
       </div> },
       { key: 'project', label: uiText('项目资产'), children: <div className="comfy-asset-choices">
         <ComfyProjectAssetSelect projectId={projectId} value={projectAsset} onChange={setProjectAsset} disabled={busy} />
-        <AssetImages selected={projectAsset} onSelect={onSelect} busy={busy} onDragStart={onDragStart} />
+        <AssetImages selected={projectAsset} onSelect={onSelect} busy={busy} onPointerDragStart={onPointerDragStart} />
       </div> },
-      { key: 'files', label: uiText('项目文件'), children: <FileLibraryImagePicker projectId={projectId} disabled={busy} onImageDragStart={onDragStart} onSelect={(id: string, file: FileRead) => void onSelect(id, file.name)} /> },
+      { key: 'files', label: uiText('项目文件'), children: <FileLibraryImagePicker projectId={projectId} disabled={busy} onImagePointerDown={onPointerDragStart} onSelect={(id: string, file: FileRead) => void onSelect(id, file.name)} /> },
     ]} />
   </>
   return inline ? content : <Drawer title={uiText('选择场次参考图片')} open width={560} onClose={onClose} maskClosable={!busy} closable={!busy} keyboard={!busy}>{content}</Drawer>
