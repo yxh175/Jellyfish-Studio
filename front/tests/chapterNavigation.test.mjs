@@ -3,9 +3,13 @@ import assert from 'node:assert/strict'
 import { loadSource } from './directing-fixtures.mjs'
 
 const { legacyChapterManagementLocation, sceneCanvasLocation, chapterLocation,
-  readChapterBrowse, saveChapterBrowse, chapterAction, chapterActionLocation } = await loadSource('chapterNavigation')
+  readChapterBrowse, saveChapterBrowse, chapterAction, chapterActionLocation, workbenchManagementLocation } = await loadSource('chapterNavigation')
 test('canonical destinations preserve identities and explicit stage', () => {
   assert.equal(chapterLocation('p1', 'ch1', 's1'), '/projects/p1?tab=chapters&chapter=ch1&sequence=s1')
+  assert.equal(sceneCanvasLocation('p1','ch1','s1','c1',undefined,{step:'comfy',shotId:'shot-2'}),
+    '/projects/p1/chapters/ch1/sequences/s1/canvas-workbench?canvas=c1&returnStep=comfy&returnShot=shot-2')
+  assert.equal(workbenchManagementLocation('p1','ch1','s1','comfy',{shot:'shot-2'}),
+    '/projects/p1/chapters/ch1/workbench-management?sequence=s1&step=comfy&shot=shot-2')
 })
 
 test('chapter browsing stays isolated and tolerates damaged or unavailable storage', () => {

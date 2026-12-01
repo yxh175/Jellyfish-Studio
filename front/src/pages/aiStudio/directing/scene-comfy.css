@@ -3,7 +3,18 @@
 .comfy-config-heading { display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
 .comfy-config-heading > .ant-input { flex:1; min-width:180px; max-width:480px; }
 .comfy-config-heading > span:not(.ant-tag) { color:var(--app-muted,#536174); font-size:12px; }
-.comfy-native-frame { width:100%; height:max(560px,calc(100dvh - 280px)); border:1px solid var(--app-border,#dce4ee); border-radius:8px; background:#171717; }
+.comfy-native-frame { width:100%; min-width:0; height:max(560px,calc(100dvh - 280px)); border:1px solid var(--app-border,#dce4ee); border-radius:8px; background:#171717; }
+.comfy-persistent-frame { position:fixed; border:0; border-radius:8px; z-index:3; background:#171717; }
+.comfy-editor-layout { display:grid; grid-template-columns:280px minmax(0,1fr); gap:16px; align-items:start; }
+.comfy-asset-rail { min-width:0; max-height:max(560px,calc(100dvh - 280px)); overflow-y:auto; scrollbar-gutter:stable; }
+.comfy-asset-rail .comfy-asset-images img { height:100px; }
+.comfy-asset-rail .ant-select { width:100%; }
+.comfy-asset-rail .file-library-image-picker-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
+.comfy-asset-rail .file-library-image-picker-content { max-height:none; }
+.comfy-image-target { display:grid; gap:8px; margin-bottom:12px; }
+.comfy-asset-images [draggable=true] { cursor:grab; }
+.comfy-plan-options { margin-block:8px; }
+.comfy-active-shot { font-weight:600; margin-inline-end:8px; }
 .comfy-basis { display:grid; gap:12px; }
 .comfy-basis > p { white-space:pre-wrap; max-height:220px; overflow-y:auto; margin:0; }
 .comfy-run-heading { display:flex; justify-content:space-between; align-items:center; gap:12px; }
@@ -46,4 +57,5 @@
 .comfy-queue-table .ant-table-cell { overflow-wrap:anywhere; }
 .management-comfy-toolbar .management-storyboard-actions { flex-shrink:1; max-width:100%; }
 .management-comfy-toolbar .management-storyboard-actions > .ant-space { max-width:100%; }
+@media(max-width:900px) { .comfy-editor-layout { grid-template-columns:minmax(0,1fr); } .comfy-asset-rail { max-height:340px; } }
 @media(max-width:600px) { .comfy-native-frame { height:65dvh; min-height:420px; } .comfy-config-heading > .ant-input { max-width:none; } }

@@ -343,6 +343,7 @@ export type { ComfyPlanRead } from './models/ComfyPlanRead';
 export type { ComfyPlanSelect } from './models/ComfyPlanSelect';
 export type { ComfyProductionRead } from './models/ComfyProductionRead';
 export type { ComfyQueueItem } from './models/ComfyQueueItem';
+export type { ComfyQuickShotCreate } from './models/ComfyQuickShotCreate';
 export type { ComfyRunAccepted } from './models/ComfyRunAccepted';
 export type { ComfyRunRead } from './models/ComfyRunRead';
 export type { ComfyRunSubmit } from './models/ComfyRunSubmit';

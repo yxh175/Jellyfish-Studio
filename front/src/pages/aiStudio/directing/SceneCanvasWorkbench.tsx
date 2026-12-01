@@ -66,8 +66,8 @@ function SceneCanvasHost({ projectId, chapterId, sequenceId, canvasId }: Scope &
     }
   }, [projectId, chapterId, sequenceId])
   const retry = <Button disabled={loading} onClick={() => setRefresh(value => value + 1)}>{uiText("重试读取场次")}</Button>
-  const management = (step: 'division' | 'storyboard' = 'storyboard', taskId = selectedTaskId) => navigate(workbenchManagementLocation(
-    projectId, chapterId, sequenceId, step, step === 'storyboard' ? { canvas: canvasId, storyboardTask: taskId } : undefined),
+  const management = (step: 'division' | 'storyboard' | 'comfy' = query.get('returnStep') === 'comfy' ? 'comfy' : 'storyboard', taskId = selectedTaskId) => navigate(workbenchManagementLocation(
+    projectId, chapterId, sequenceId, step, step === 'storyboard' ? { canvas: canvasId, storyboardTask: taskId } : step === 'comfy' ? { shot: query.get('returnShot') } : undefined),
   { state: location.state })
   const summary = scene?.canvases.find(canvas => canvas.id === canvasId)
   if (summary && !canOpenStoryboardCanvas(summary)) return <Navigate replace state={location.state}

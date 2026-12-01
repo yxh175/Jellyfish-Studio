@@ -78,3 +78,15 @@ class ComfyShotOrder(BaseModel):
     expected_canvas_revision: int = Field(ge=0)
     expected_canvas_id: str = Field(min_length=1, max_length=64)
     card_ids: list[str] = Field(max_length=1000)
+
+
+class ComfyQuickShotCreate(BaseModel):
+    """Add a shot directly; initialize a manual plan atomically if none is adopted."""
+    model_config = ConfigDict(extra='forbid')
+    request_id: str = Field(min_length=1, max_length=64)
+    expected_plan_version: int = Field(ge=0)
+    expected_canvas_id: str | None = Field(default=None, min_length=1, max_length=64)
+    expected_canvas_revision: int | None = Field(default=None, ge=0)
+    name: str = Field(min_length=1, max_length=255)
+    description: str = Field(default='', max_length=20000)
+    duration_seconds: float | None = Field(default=None, gt=0, le=3600)

@@ -4,7 +4,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.dependencies import get_db
 from app.schemas.common import ApiResponse, success_response
 from app.core.contracts.comfy_shots import (
-    ComfyPlanRead, ComfyPlanSelect, ComfyShotCreate, ComfyShotOrder, ComfyShotRead, ComfyShotSave,
+    ComfyPlanRead, ComfyPlanSelect, ComfyQuickShotCreate, ComfyShotCreate, ComfyShotOrder, ComfyShotRead, ComfyShotSave,
 )
 from app.core.contracts.scene_comfy import ComfyCompletionUpdate, ComfyProductionRead, ComfyRunAccepted, ComfyRunRead, ComfyRunSubmit
 from app.services.scene_comfy import plans, shots, configuration
@@ -30,6 +30,11 @@ async def add_shot(project_id: str, chapter_id: str, sequence_id: str, body: Com
 @router.put('/plan/order', response_model=ApiResponse[ComfyPlanRead], operation_id='comfy_plan_shot_order')
 async def order(project_id: str, chapter_id: str, sequence_id: str, body: ComfyShotOrder, db: AsyncSession = Depends(get_db)):
     return success_response(await plans.mutate_shots(db, project_id, chapter_id, sequence_id, body, reorder=True))
+
+
+@router.post('/plan/quick-shots', response_model=ApiResponse[ComfyPlanRead], operation_id='comfy_plan_quick_add_shot')
+async def quick_add_shot(project_id: str, chapter_id: str, sequence_id: str, body: ComfyQuickShotCreate, db: AsyncSession = Depends(get_db)):
+    return success_response(await plans.quick_add_shot(db, project_id, chapter_id, sequence_id, body))
 
 
 @router.get('/shots/{shot_id}', response_model=ApiResponse[ComfyShotRead], operation_id='comfy_shot_read')

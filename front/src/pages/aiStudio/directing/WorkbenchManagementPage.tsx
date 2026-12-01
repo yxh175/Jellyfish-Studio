@@ -22,9 +22,9 @@ import './workbench-management.css'
 type ProductionStep = Exclude<WorkbenchManagementStep, 'division'>
 const steps: { id: WorkbenchManagementStep; label: string }[] = [
   { id: 'division', label: '场次划分' },
-  { id: 'comfy', label: 'ComfyUI 制作' },
-  { id: 'objects', label: '对象参考' },
-  { id: 'storyboard', label: '分镜画布' },
+  { id: 'comfy', label: '镜头制作' },
+  { id: 'objects', label: 'AI 对象参考' },
+  { id: 'storyboard', label: 'AI 分镜与方案' },
 ]
 
 function sceneNotices(scene: WorkbenchSceneSummary): string[] {
@@ -134,7 +134,7 @@ function ChapterManagement({ projectId, chapterId }: { projectId: string; chapte
   const rememberedStep = remembered.managementStep
   const initialStep = (scene?: WorkbenchSceneSummary): ProductionStep =>
     scene?.id === rememberedScene?.id && rememberedStep && rememberedStep !== 'division'
-      ? rememberedStep : scene?.canvas_count ? 'storyboard' : 'comfy'
+      ? rememberedStep : 'comfy'
   const step = explicitStep && explicitStep !== 'division' ? explicitStep : initialStep(selected)
   const returnSearch = typeof state?.managementReturn === 'string' ? state.managementReturn : undefined
   const divisionTarget = current.find(scene => scene.id === explicitId)?.id
@@ -304,7 +304,7 @@ function ChapterManagement({ projectId, chapterId }: { projectId: string; chapte
       <div className="management-content">
         <PageToolbar className="management-toolbar">
           <div className="management-identity">
-            <h2 id="management-current-scene" ref={regionHeading} tabIndex={-1}>{step === 'comfy' ? uiText('ComfyUI 制作') : step === 'objects' ? uiText("对象参考") : uiText("分镜画布")}</h2>
+            <h2 id="management-current-scene" ref={regionHeading} tabIndex={-1}>{step === 'comfy' ? uiText('镜头制作') : step === 'objects' ? uiText("AI 对象参考") : uiText("AI 分镜与方案")}</h2>
           </div>
           <div ref={picker} className="management-title-scenes" role="group" aria-label={uiText("选择场次")}>
             {!compact && !historical && visibleScenes.map(scene => <Button key={scene.id} type="text" aria-pressed={selected?.id === scene.id} title={`${scene.position + 1}. ${scene.title}`} onClick={() => { if (selected?.id !== scene.id) drafts.transition(() => select(scene.id, step)) }}>{scene.position + 1}. {scene.title}</Button>)}

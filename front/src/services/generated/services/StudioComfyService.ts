@@ -14,6 +14,7 @@ import type { ComfyAssetsUpdate } from '../models/ComfyAssetsUpdate';
 import type { ComfyBatchSubmit } from '../models/ComfyBatchSubmit';
 import type { ComfyCompletionUpdate } from '../models/ComfyCompletionUpdate';
 import type { ComfyPlanSelect } from '../models/ComfyPlanSelect';
+import type { ComfyQuickShotCreate } from '../models/ComfyQuickShotCreate';
 import type { ComfyRunSubmit } from '../models/ComfyRunSubmit';
 import type { ComfyShotCreate } from '../models/ComfyShotCreate';
 import type { ComfyShotOrder } from '../models/ComfyShotOrder';
@@ -131,6 +132,37 @@ export class StudioComfyService {
         return __request(OpenAPI, {
             method: 'PUT',
             url: '/api/v1/studio/projects/{project_id}/directing/chapters/{chapter_id}/sequences/{sequence_id}/comfy/plan/order',
+            path: {
+                'project_id': projectId,
+                'chapter_id': chapterId,
+                'sequence_id': sequenceId,
+            },
+            body: requestBody,
+            mediaType: 'application/json',
+            errors: {
+                422: `Validation Error`,
+            },
+        });
+    }
+    /**
+     * Quick Add Shot
+     * @returns ApiResponse_ComfyPlanRead_ Successful Response
+     * @throws ApiError
+     */
+    public static comfyPlanQuickAddShot({
+        projectId,
+        chapterId,
+        sequenceId,
+        requestBody,
+    }: {
+        projectId: string,
+        chapterId: string,
+        sequenceId: string,
+        requestBody: ComfyQuickShotCreate,
+    }): CancelablePromise<ApiResponse_ComfyPlanRead_> {
+        return __request(OpenAPI, {
+            method: 'POST',
+            url: '/api/v1/studio/projects/{project_id}/directing/chapters/{chapter_id}/sequences/{sequence_id}/comfy/plan/quick-shots',
             path: {
                 'project_id': projectId,
                 'chapter_id': chapterId,

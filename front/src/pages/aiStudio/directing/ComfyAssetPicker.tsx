@@ -1,6 +1,6 @@
 // Jellyfish-Studio: prefer scene assets while keeping project and native image choices.
 import { useEffect, useState } from 'react'
-import type { ReactNode } from 'react'
+import type { DragEvent, ReactNode } from 'react'
 import { Alert, Button, Drawer, Empty, Select, Spin, Tabs } from 'antd'
 import { type ComfySceneAssetRead, type FileRead } from '../../../services/generated'
 import { useUiText } from '../../../uiText'
@@ -10,8 +10,9 @@ import { buildFileDownloadUrl } from '../assets/utils'
 import { apiErrorMessage } from '../../../services/apiErrorMessage'
 import { ComfyProjectAssetSelect, comfyAssetKinds } from './ComfyProjectAssetSelect'
 
-function AssetImages({ selected, onSelect, busy }: {
+function AssetImages({ selected, onSelect, busy, onDragStart }: {
   selected?: ComfySceneAssetRead; onSelect: (id: string, name: string) => Promise<void>; busy: boolean;
+  onDragStart?: (event: DragEvent, id: string, name: string) => void;
 }) {
   const uiText = useUiText()
   const [images, setImages] = useState<ResourcePicture[]>([])
@@ -30,40 +31,41 @@ function AssetImages({ selected, onSelect, busy }: {
   return <>
     {loading ? <Spin aria-label={uiText('读取资产图片')} /> : error ? <Alert type="error" message={error} action={<Button onClick={() => setRetry(value => value + 1)}>{uiText('重试')}</Button>} />
       : !images.length ? <Empty description={uiText('此资产暂无图片，请先上传或准备图片')} /> : <div className="comfy-asset-images">
-        {images.map(image => <Button key={image.id} disabled={busy} onClick={() => void onSelect(image.file_id!, selected.name)}>
-          <img src={buildFileDownloadUrl(image.file_id!)} alt={selected.name} /><span>{image.view_angle}{image.is_primary ? uiText(' · 主图') : ''}</span>
+        {images.map(image => <Button key={image.id} disabled={busy} draggable={!busy && !!onDragStart} onDragStart={event => onDragStart?.(event, image.file_id!, selected.name)} onClick={() => void onSelect(image.file_id!, selected.name)}>
+          <img draggable={false} src={buildFileDownloadUrl(image.file_id!)} alt={selected.name} /><span>{image.view_angle}{image.is_primary ? uiText(' · 主图') : ''}</span>
         </Button>)}
       </div>}
   </>
 }
 
-export function ComfyAssetPicker({ projectId, sceneAssets, onPlan, onClose, onSelect, busy, targetControl }: {
+export function ComfyAssetPicker({ projectId, sceneAssets, onPlan, onClose, onSelect, busy, targetControl, inline, onDragStart }: {
   projectId: string; sceneAssets: ComfySceneAssetRead[]; onPlan: () => void;
   onClose: () => void; onSelect: (id: string, name: string) => Promise<void>; busy: boolean;
   targetControl?: ReactNode;
+  inline?: boolean; onDragStart?: (event: DragEvent, id: string, name: string) => void;
 }) {
   const uiText = useUiText()
   const [sceneKey, setSceneKey] = useState<string>()
   const [projectAsset, setProjectAsset] = useState<ComfySceneAssetRead>()
   const available = sceneAssets.filter(asset => asset.available)
-  const selectedScene = available.find(asset => asset.kind+':'+asset.entity_id === sceneKey)
-  return <Drawer title={uiText('选择场次参考图片')} open width={560} onClose={onClose} maskClosable={!busy} closable={!busy} keyboard={!busy}>
-    <p>{uiText('可替换工作流内已有的图片输入，或创建图片节点后自行连线。')}</p>
+  const selectedScene = available.find(asset => asset.kind+':'+asset.entity_id === sceneKey) ?? available[0]
+  const content = <>
     {targetControl}
     <Tabs items={[
       { key: 'scene', label: uiText('本场资产'), children: <div className="comfy-asset-choices">
         {!available.length ? <Empty description={uiText('尚无可用的本场资产，可先规划，也可使用项目资产和文件')} /> : <Select
-          aria-label={uiText('选择本场资产')} placeholder={uiText('选择本场角色或资产')} value={selectedScene ? sceneKey : undefined} disabled={busy}
+          aria-label={uiText('选择本场资产')} placeholder={uiText('选择本场角色或资产')} value={selectedScene ? selectedScene.kind+':'+selectedScene.entity_id : undefined} disabled={busy}
           onChange={setSceneKey} options={available.map(asset => ({ value: asset.kind+':'+asset.entity_id,
             label: `${asset.name} · ${uiText(comfyAssetKinds.find(item => item.value === asset.kind)!.label)}` }))} />}
         <Button disabled={busy} onClick={onPlan}>{uiText('规划本场资产')}</Button>
-        <AssetImages selected={selectedScene} onSelect={onSelect} busy={busy} />
+        <AssetImages selected={selectedScene} onSelect={onSelect} busy={busy} onDragStart={onDragStart} />
       </div> },
       { key: 'project', label: uiText('项目资产'), children: <div className="comfy-asset-choices">
         <ComfyProjectAssetSelect projectId={projectId} value={projectAsset} onChange={setProjectAsset} disabled={busy} />
-        <AssetImages selected={projectAsset} onSelect={onSelect} busy={busy} />
+        <AssetImages selected={projectAsset} onSelect={onSelect} busy={busy} onDragStart={onDragStart} />
       </div> },
-      { key: 'files', label: uiText('项目文件'), children: <FileLibraryImagePicker projectId={projectId} disabled={busy} onSelect={(id: string, file: FileRead) => void onSelect(id, file.name)} /> },
+      { key: 'files', label: uiText('项目文件'), children: <FileLibraryImagePicker projectId={projectId} disabled={busy} onImageDragStart={onDragStart} onSelect={(id: string, file: FileRead) => void onSelect(id, file.name)} /> },
     ]} />
-  </Drawer>
+  </>
+  return inline ? content : <Drawer title={uiText('选择场次参考图片')} open width={560} onClose={onClose} maskClosable={!busy} closable={!busy} keyboard={!busy}>{content}</Drawer>
 }

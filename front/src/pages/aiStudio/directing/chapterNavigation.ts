@@ -34,7 +34,7 @@ export function chapterLocation(projectId: string, chapterId?: string, sequenceI
 
 /** 工作台管理深链接使用显式场次和步骤，浏览记忆只作为缺省值。 */
 export function workbenchManagementLocation(projectId: string, chapterId: string, sequenceId?: string, step?: WorkbenchManagementStep,
-  target?: { canvas?: string | null; storyboardTask?: string | null; objectTask?: string | null; divisionTask?: string | null }): string {
+  target?: { canvas?: string | null; storyboardTask?: string | null; objectTask?: string | null; divisionTask?: string | null; shot?: string | null }): string {
   const params = new URLSearchParams()
   if (sequenceId) params.set('sequence', sequenceId)
   if (step) params.set('step', step)
@@ -42,6 +42,7 @@ export function workbenchManagementLocation(projectId: string, chapterId: string
   if (target?.storyboardTask) params.set('storyboardTask', target.storyboardTask)
   if (target?.objectTask) params.set('objectTask', target.objectTask)
   if (target?.divisionTask) params.set('divisionTask', target.divisionTask)
+  if (target?.shot) params.set('shot', target.shot)
   const path = `/projects/${encodeURIComponent(projectId)}/chapters/${encodeURIComponent(chapterId)}/workbench-management`
   return params.size ? `${path}?${params}` : path
 }
@@ -58,9 +59,11 @@ function sequencePath(projectId: string, chapterId: string, sequenceId: string) 
   return `/projects/${encodeURIComponent(projectId)}/chapters/${encodeURIComponent(chapterId)}/sequences/${encodeURIComponent(sequenceId)}`
 }
 
-export function sceneCanvasLocation(projectId: string, chapterId: string, sequenceId: string, canvasId: string, taskId?: string): string {
+export function sceneCanvasLocation(projectId: string, chapterId: string, sequenceId: string, canvasId: string, taskId?: string,
+  returnTo?: { step: 'comfy'; shotId?: string }): string {
   const query = new URLSearchParams({ canvas: canvasId })
   if (taskId) query.set('storyboardTask', taskId)
+  if (returnTo) { query.set('returnStep', returnTo.step); if (returnTo.shotId) query.set('returnShot', returnTo.shotId) }
   return `${sequencePath(projectId, chapterId, sequenceId)}/canvas-workbench?${query}`
 }
 

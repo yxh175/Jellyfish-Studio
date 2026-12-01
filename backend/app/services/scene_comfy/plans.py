@@ -1,6 +1,8 @@
 """Explicitly adopt a scene canvas; hand-authored cards use normal canvas saves."""
 from uuid import NAMESPACE_URL, uuid5
 from fastapi import HTTPException
+from app.core.contracts.comfy_shots import ComfyPlanSelect, ComfyShotCreate
+from app.core.contracts.directing.scene_canvas import SceneCanvasCreate
 from app.models.scene_comfy import SceneComfyPlan, ShotComfyWorkflow
 from app.schemas.generation_canvas import CanvasDocument, CanvasSave, ShotDesignCard
 from app.services.directing.scene_canvas import SceneCanvasService
@@ -74,7 +76,7 @@ async def select_plan(db, project_id, chapter_id, sequence_id, body):
     return await read_plan(db, project_id, chapter_id, sequence_id)
 
 
-async def mutate_shots(db, project_id, chapter_id, sequence_id, body, *, reorder=False):
+async def mutate_shots(db, project_id, chapter_id, sequence_id, body, *, reorder=False, receipt_fields=None):
     await require_scene(db, project_id, chapter_id, sequence_id, editable=True)
     _, canvas, document = await adopted_canvas(db, project_id, sequence_id, lock=True)
     if not canvas:
@@ -103,5 +105,39 @@ async def mutate_shots(db, project_id, chapter_id, sequence_id, body, *, reorder
             raise HTTPException(422, '请输入镜头名称')
         document.cards.append(card)
     command = CanvasSave(request_id=body.request_id, expected_revision=body.expected_canvas_revision, document=document.model_dump())
-    await store.save(canvas.id, command, receipt_fields={'comfy_command_hash': command_hash})
+    await store.save(canvas.id, command, receipt_fields={**(receipt_fields or {}), 'comfy_command_hash': command_hash})
     return await read_plan(db, project_id, chapter_id, sequence_id)
+
+
+async def quick_add_shot(db, project_id, chapter_id, sequence_id, body):
+    """Create/adopt/add in one transaction; replay never re-adopts an old plan."""
+    service = SceneCanvasService(db, project_id)
+    # Canvas creation locks chapter then scene. Acquire the same order even when
+    # the request ultimately adds a card to an existing plan.
+    await service._scene(chapter_id, sequence_id, lock=True)  # pylint: disable=protected-access
+    await require_scene(db, project_id, chapter_id, sequence_id, editable=True)
+    store = CanvasStore(db, project_id)
+    identity = store.command_digest({'project': project_id, 'scene': sequence_id, 'request': body.request_id})
+    canvas_id = body.expected_canvas_id or uuid5(NAMESPACE_URL, f'scene-blank-canvas:{identity}').hex
+    command_hash = digest(body.model_dump())
+    receipt = await store.save_receipt(canvas_id, body.request_id)
+    if receipt:
+        if receipt.get('comfy_quick_hash') != command_hash:
+            raise HTTPException(409, '该请求已用于其他镜头编辑，请刷新后核对')
+        return await read_plan(db, project_id, chapter_id, sequence_id)
+    plan = await db.get(SceneComfyPlan, sequence_id, populate_existing=True)
+    if (plan.version if plan else 0) != body.expected_plan_version or (plan.canvas_id if plan else None) != body.expected_canvas_id:
+        raise HTTPException(409, '分镜方案已变化，请刷新镜头列表后重试')
+    revision = body.expected_canvas_revision
+    if not body.expected_canvas_id:
+        try:
+            canvas = await service.create_canvas(chapter_id, sequence_id, SceneCanvasCreate(request_id=body.request_id, name='手动分镜计划'))
+        except ValueError as error:
+            raise HTTPException(422, str(error)) from error
+        await select_plan(db, project_id, chapter_id, sequence_id, ComfyPlanSelect(expected_version=body.expected_plan_version, canvas_id=canvas.id))
+        revision = canvas.revision
+    if revision is None:
+        raise HTTPException(422, '请提供当前镜头列表修订')
+    command = ComfyShotCreate(**body.model_dump(exclude={'expected_plan_version', 'expected_canvas_id', 'expected_canvas_revision'}),
+        expected_canvas_id=canvas_id, expected_canvas_revision=revision)
+    return await mutate_shots(db, project_id, chapter_id, sequence_id, command, receipt_fields={'comfy_quick_hash': command_hash})

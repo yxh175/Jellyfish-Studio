@@ -1,6 +1,7 @@
 // Modified for Jellyfish-Studio: expose selected file metadata to image import forms.
 import { useUiText } from '../../../../uiText'
 import { useEffect, useState } from 'react'
+import type { DragEvent } from 'react'
 import { Alert, Button, Dropdown, Empty, Input, Pagination, Spin, Tooltip } from 'antd'
 import { CheckOutlined, MoreOutlined, PictureOutlined } from '@ant-design/icons'
 import { StudioFilesService, type FileRead } from '../../../../services/generated'
@@ -19,9 +20,10 @@ function FilePickerThumbnail({ file }: { file: FileRead }) {
     : <img src={source} loading="lazy" alt="" onError={() => setFailedSource(source)} />
 }
 
-export function FileLibraryImagePicker({ onSelect, disabled, autoFocus, canvas, projectId, selectedId, onRelease, releasing, releaseError, onRefresh }: {
+export function FileLibraryImagePicker({ onSelect, disabled, autoFocus, canvas, projectId, selectedId, onRelease, releasing, releaseError, onRefresh, onImageDragStart }: {
   onSelect: (id: string, file: FileRead) => void; disabled: boolean; autoFocus?: boolean; canvas?: boolean; projectId?: string
   selectedId?: string | null; onRelease?: (id: string) => Promise<boolean>; releasing?: string; releaseError?: string; onRefresh?: () => void
+  onImageDragStart?: (event: DragEvent, id: string, name: string) => void
 }) {
   const uiText = useUiText()
   const [query, setQuery] = useState('')
@@ -63,8 +65,9 @@ export function FileLibraryImagePicker({ onSelect, disabled, autoFocus, canvas, 
         : result.rows.length ? <div className="file-library-image-picker-grid">
           {result.rows.map(file => <div className="file-library-image-picker-item" key={file.id}>
             <Button disabled={disabled || !!releasing} onClick={() => onSelect(file.id, file)} title={file.name}
+              draggable={!disabled && !releasing && !!onImageDragStart} onDragStart={event => onImageDragStart?.(event, file.id, file.name)}
               aria-label={canvas ? `${uiText("选用")} ${file.name}` : undefined} aria-pressed={canvas ? selectedId === file.id : undefined}>
-              {canvas ? <FilePickerThumbnail file={file} /> : <img src={buildFileDownloadUrl(file.id)} loading="lazy" alt="" />}
+              {canvas ? <FilePickerThumbnail file={file} /> : <img draggable={!onImageDragStart} src={buildFileDownloadUrl(file.id)} loading="lazy" alt="" />}
               <span className="file-library-image-picker-name">{file.name}</span>
               {selectedId === file.id && <CheckOutlined className="file-library-image-picker-selected" aria-hidden />}
             </Button>

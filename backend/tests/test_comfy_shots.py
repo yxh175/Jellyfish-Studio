@@ -204,3 +204,52 @@ async def test_pre_shot_batch_receipt_replays_without_creating_tasks(environment
     assert result.json()['data']['items'][0]['detail'] == '原回执'
     async with sessions() as db:
         assert not list(await db.scalars(select(Task)))
+
+
+@pytest.mark.asyncio
+async def test_quick_add_initializes_once_and_replay_does_not_re_adopt(environment):
+    client, sessions, _ = environment
+    async with sessions.begin() as db:
+        scene = await db.get(Sequence, 'a')
+        scene.source = dict(kind='chapter', reference='c', version=sha256('甲乙'.encode()).hexdigest())
+    body = dict(request_id='first', expected_plan_version=0, name='推门', description='主角推门', duration_seconds=3)
+    first = await client.post(BASE+'/plan/quick-shots', json=body)
+    assert first.status_code == 200, first.text
+    plan = first.json()['data']
+    assert len(plan['shots']) == 1 and '主角推门' in plan['shots'][0]['source_text']
+    assert (await client.post(BASE+'/plan/quick-shots', json=body)).json() == first.json()
+    assert (await client.post(BASE+'/plan/quick-shots', json={**body, 'name':'另一个'})).status_code == 409
+    assert (await client.post(BASE+'/plan/quick-shots', json={**body, 'request_id':'stale'})).status_code == 409
+    selected = await client.put(BASE+'/plan', json=dict(expected_version=plan['version'], canvas_id=None))
+    assert selected.status_code == 200
+    replay = await client.post(BASE+'/plan/quick-shots', json=body)
+    assert replay.status_code == 200 and replay.json()['data']['canvas_id'] is None
+    async with sessions() as db:
+        assert len(list(await db.scalars(select(GenerationCanvas)))) == 1
+
+
+@pytest.mark.asyncio
+async def test_quick_add_existing_plan_checks_revision_and_history(environment):
+    client, sessions, _ = environment
+    plan = await manual_plan(client, sessions)
+    body = dict(request_id='quick', expected_plan_version=plan['version'], expected_canvas_id=plan['canvas_id'],
+        expected_canvas_revision=plan['canvas_revision'], name='第三镜头')
+    result = await client.post(BASE+'/plan/quick-shots', json=body)
+    assert result.status_code == 200, result.text
+    assert len(result.json()['data']['shots']) == 3
+    stale = await client.post(BASE+'/plan/quick-shots', json={**body, 'request_id':'stale'})
+    assert stale.status_code == 409
+    assert (await client.post(ROOT+'history/comfy/plan/quick-shots', json=body)).status_code == 409
+
+
+@pytest.mark.asyncio
+async def test_quick_add_rejects_missing_source_and_rolls_back_blank_shot(environment):
+    client, sessions, _ = environment
+    body = dict(request_id='invalid', expected_plan_version=0, name=' ')
+    assert (await client.post(BASE+'/plan/quick-shots', json=body)).status_code == 422
+    async with sessions.begin() as db:
+        scene = await db.get(Sequence, 'a')
+        scene.source = dict(kind='chapter', reference='c', version=sha256('甲乙'.encode()).hexdigest())
+    assert (await client.post(BASE+'/plan/quick-shots', json=body)).status_code == 422
+    async with sessions() as db:
+        assert not list(await db.scalars(select(GenerationCanvas)))
