@@ -3,7 +3,6 @@ from copy import deepcopy
 import httpx
 import pytest
 from sqlalchemy import select
-from app.models.scene_comfy import SceneComfyProduction
 from app.models.studio import Actor, Character, FileItem
 from app.models.task import Task
 from app.services.scene_comfy import production
