@@ -348,7 +348,7 @@ export function WorkbenchCanvasCards({ projectId, chapterId, sequenceId, sceneNa
         {deleteError && <Alert showIcon type="warning" message={deleteError} />}
         {loading && !canvases && !error && <Spin aria-label={uiText("正在读取本场画布")} />}
         {!error && !keyword && matchCount === 0 && canvases && <Empty image={Empty.PRESENTED_IMAGE_SIMPLE}
-          description={historical ? uiText("此历史场次没有画布") : uiText("本场尚无画布，可生成新分镜画布开始设计")} />}
+          description={historical ? uiText("此历史场次没有画布") : uiText("本场尚无画布，可新建空白画布手动设计，也可由 AI 生成")} />}
         {!error && keyword && matches?.length === 0 && <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={uiText("没有匹配的画布")}>
           <Button onClick={() => { changeQuery(''); searchInput.current?.focus() }}>{uiText("清除搜索")}</Button>
         </Empty>}

@@ -5,7 +5,7 @@ from sqlalchemy import delete, select
 from app.config import settings
 from app.core.contracts.scene_comfy import ComfyRunAccepted, ComfyWorkflowRead
 from app.models.directing import Sequence
-from app.models.scene_comfy import SceneComfySubmission, SceneComfyWorkflow
+from app.models.scene_comfy import SceneComfySubmission, SceneComfyWorkflow, SceneComfyPlan
 from app.models.studio import Chapter, FileItem, FileUsage
 from app.models.task import Task, TaskOutput
 from app.services.studio.files import require_available_file
@@ -58,18 +58,7 @@ async def save_configuration(db, project_id, chapter_id, sequence_id, body):
         raise HTTPException(409, '本场配置已在其他窗口更新，请保留草稿并重新载入后核对')
     if not body.name.strip():
         raise HTTPException(422, '请输入工作流名称')
-    keys = set()
-    for binding in body.bindings:
-        key = (binding.node_id, binding.input_name)
-        if key in keys:
-            raise HTTPException(422, '同一图片输入不能重复绑定')
-        keys.add(key)
-        value = body.prompt.get(binding.node_id, {}).get('inputs', {}).get(binding.input_name)
-        if value != binding.filename:
-            raise HTTPException(422, '参考图片在工作流中已变化，请重新选用后保存')
-        await require_available_file(db, file_id=binding.file_id, expected_type='image')
-        if not await project_owns_image(db, project_id, binding.file_id):
-            raise HTTPException(422, '请选择当前项目中的图片或资产')
+    await validate_bindings(db, project_id, body)
     values = dict(name=body.name.strip(), editor_url=body.editor_url, notes=body.notes,
         workflow=deepcopy(body.workflow), prompt=deepcopy(body.prompt),
         bindings=[binding.model_dump() for binding in body.bindings], source_excerpt=scene.source_text)
@@ -82,12 +71,32 @@ async def save_configuration(db, project_id, chapter_id, sequence_id, body):
         row.revision += 1
     if previous_fingerprint != production.input_fingerprint(row):
         production.clear_completion(await production.state_for_write(db, sequence_id))
-    source_ref = f'comfy-config:{sequence_id}'
-    await db.execute(delete(FileUsage).where(FileUsage.source_ref == source_ref, FileUsage.project_id == project_id))
-    for file_id in {binding.file_id for binding in body.bindings}:
-        db.add(FileUsage(file_id=file_id, project_id=project_id, chapter_id=chapter_id, usage_kind='api', source_ref=source_ref))
+    await protect_bindings(db, project_id, chapter_id, f'comfy-config:{sequence_id}', body.bindings)
     await db.flush()
     return await read_configuration(db, project_id, chapter_id, sequence_id)
+
+
+async def validate_bindings(db, project_id, body):
+    """Native image bindings share the same ownership and input validation."""
+    keys = set()
+    for binding in body.bindings:
+        key = (binding.node_id, binding.input_name)
+        if key in keys:
+            raise HTTPException(422, '同一图片输入不能重复绑定')
+        keys.add(key)
+        value = body.prompt.get(binding.node_id, {}).get('inputs', {}).get(binding.input_name)
+        if value != binding.filename:
+            raise HTTPException(422, '参考图片在工作流中已变化，请重新选用后保存')
+        await require_available_file(db, file_id=binding.file_id, expected_type='image')
+        if not await project_owns_image(db, project_id, binding.file_id):
+            raise HTTPException(422, '请选择当前项目中的图片或资产')
+
+
+async def protect_bindings(db, project_id, chapter_id, source_ref, bindings):
+    """Keep imported reference files while the saved execution instance uses them."""
+    await db.execute(delete(FileUsage).where(FileUsage.source_ref == source_ref, FileUsage.project_id == project_id))
+    for file_id in {binding.file_id for binding in bindings}:
+        db.add(FileUsage(file_id=file_id, project_id=project_id, chapter_id=chapter_id, usage_kind='api', source_ref=source_ref))
 
 
 async def submit_run(db, project_id, chapter_id, sequence_id, body):
@@ -99,6 +108,9 @@ async def submit_run(db, project_id, chapter_id, sequence_id, body):
         return ComfyRunAccepted(task_id=receipt.task_id, revision=receipt.revision)
     if not scene.is_current:
         raise HTTPException(409, '历史场次不能发起新任务')
+    plan = await db.get(SceneComfyPlan, sequence_id, populate_existing=True)
+    if plan and plan.canvas_id:
+        raise HTTPException(409, '本场已采用分镜制作，请按镜头执行；也可切回原有整场配置')
     row = await db.get(SceneComfyWorkflow, sequence_id)
     if row is None or row.revision != body.expected_revision:
         raise HTTPException(409, '请先保存并核对本场工作流配置')
@@ -124,10 +136,10 @@ async def submit_run(db, project_id, chapter_id, sequence_id, body):
     return ComfyRunAccepted(task_id=task.id, revision=row.revision)
 
 
-async def list_runs(db, project_id, chapter_id, sequence_id):
+async def list_runs(db, project_id, chapter_id, sequence_id, *, target_type='directing_sequence', target_id=None):
     await require_scene(db, project_id, chapter_id, sequence_id)
     rows = list(await db.scalars(select(Task).where(Task.kind == 'comfy_workflow', Task.project_id == project_id,
-        Task.target_type == 'directing_sequence', Task.target_id == sequence_id).order_by(Task.created_at.desc(), Task.id.desc()).limit(50)))
+        Task.target_type == target_type, Task.target_id == (target_id or sequence_id)).order_by(Task.created_at.desc(), Task.id.desc()).limit(50)))
     outputs = {}
     if rows:
         for task_id, file in (await db.execute(select(TaskOutput.task_id, FileItem).join(FileItem, FileItem.id == TaskOutput.file_id)

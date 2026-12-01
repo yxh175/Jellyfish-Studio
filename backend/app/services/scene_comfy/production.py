@@ -4,7 +4,7 @@ import json
 from fastapi import HTTPException
 from sqlalchemy import select
 from app.models.directing import Sequence
-from app.models.scene_comfy import SceneComfyProduction, SceneComfyWorkflow
+from app.models.scene_comfy import SceneComfyProduction, SceneComfyWorkflow, SceneComfyPlan
 from app.models.studio import FileItem
 from app.models.task import Task, TaskOutput
 from app.services.studio.entity_specs import entity_spec
@@ -113,6 +113,10 @@ async def update_assets(db, project_id, chapter_id, sequence_id, body):
 
 async def complete_task(db, task):
     """Only the exact submitted generation can complete the current scene."""
+    if task.target_type == 'directing_shot':
+        from app.services.scene_comfy import shots
+        await shots.complete_task(db, task)
+        return
     await db.scalar(select(Sequence).where(Sequence.id == task.target_id).with_for_update())
     config = await db.get(SceneComfyWorkflow, task.target_id, populate_existing=True)
     state = await state_for_write(db, task.target_id)
@@ -131,7 +135,11 @@ async def complete_task(db, task):
 
 async def skip_completed_before_submission(db, task):
     """A manual completion mark can skip queued work before the HTTP boundary."""
+    if task.target_type == 'directing_shot':
+        from app.services.scene_comfy import shots
+        return await shots.skip_before_submission(db, task)
     scene = await db.scalar(select(Sequence).where(Sequence.id == task.target_id).with_for_update())
+    plan = await db.get(SceneComfyPlan, task.target_id, populate_existing=True)
     config = await db.get(SceneComfyWorkflow, task.target_id, populate_existing=True)
     state = await db.get(SceneComfyProduction, task.target_id, populate_existing=True)
-    return scene is None or not scene.is_current or await is_completed(db, config, state)
+    return scene is None or not scene.is_current or bool(plan and plan.canvas_id) or await is_completed(db, config, state)

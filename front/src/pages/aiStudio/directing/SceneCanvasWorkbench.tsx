@@ -21,6 +21,7 @@ import { StoryboardVisualContinuity } from './StoryboardVisualContinuity'
 import { activeVisualContinuity, continuityResults, newContinuityResult, storyboardShotIndex, visualContinuitySources } from './visualContinuityRules'
 
 import { canOpenStoryboardCanvas } from './storyboardCanvasAccess'
+import { ComfyAdoptCanvas } from './ComfyAdoptCanvas'
 
 type Scope = { projectId: string; chapterId: string; sequenceId: string }
 
@@ -107,7 +108,8 @@ function SceneCanvasHost({ projectId, chapterId, sequenceId, canvasId }: Scope &
         const models = document.cards?.filter((card): card is ImageModelCard | VideoModelCard =>
           modelIds.has(card.id) && (card.type === 'model.image' || card.type === 'model.video'))
         const model = models?.find(card => card.model_id) ?? models?.[0]
-        return <><CheckArchive projectId={projectId} canvasId={current.id} revision={current.revision}
+        return <><ComfyAdoptCanvas {...{ projectId, chapterId, sequenceId, requestLeave }} canvasId={current.id} disabled={!editable || !scene.sequence.is_current || saving} />
+          <CheckArchive projectId={projectId} canvasId={current.id} revision={current.revision}
           targetReportId={current.document.cards?.some(card => card.id === query.get('check') && card.type === 'review.check') ? undefined : query.get('report') || undefined} />
           <SceneStoryboardPreparation key={current.id} scope={{ projectId, chapterId, sequenceId }}
           navigationKey={location.key} selectedTaskId={selectedTaskId} editable={editable && !!scene.sequence.is_current}

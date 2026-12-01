@@ -4,6 +4,7 @@
 /* eslint-disable */
 export type ComfyBatchDecision = {
     sequence_id: string;
+    shot_id?: (string | null);
     decision: 'queued' | 'completed' | 'active' | 'not_ready' | 'changed';
     task_id?: (string | null);
     detail?: string;

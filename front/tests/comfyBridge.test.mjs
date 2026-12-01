@@ -115,3 +115,36 @@ test('parent RPC rejects late replies after scene switch and accepts only curren
   assert.equal(timers.size, 0)
   assert.equal(events.length, 0)
 })
+
+test('native sync changes only selected primitive widgets and recompiles natively', async () => {
+  const state = await native()
+  const node = { id: 7, type:'PrimitiveString', title:'Prompt', widgets:[{ name:'value', value:'before' }], inputs:[] }
+  const workflow = () => ({nodes:[{id:7,type:node.type,widgets_values:[node.widgets[0].value]}]})
+  state.app.graph.serialize = workflow
+  state.app.graph.getNodeById = id => String(id) === '7' ? node : undefined
+  state.app.graphToPrompt = async () => ({workflow:workflow(),output:{'7':{class_type:node.type,inputs:{value:node.widgets[0].value}}}})
+  await state.receive('editable-inputs')
+  const preview = state.sent.at(-1).payload.result
+  assert.equal(preview.inputs[0].input_name,'value')
+  await state.receive('apply-inputs',{fingerprint:preview.fingerprint,inputs:[{node_id:'7',input_name:'value',class_type:'PrimitiveString',value:'shot prompt'}]})
+  assert.equal(node.widgets[0].value,'shot prompt')
+  assert.equal(state.sent.at(-1).payload.result.prompt['7'].inputs.value,'shot prompt')
+  await state.receive('apply-inputs',{fingerprint:preview.fingerprint,inputs:[]})
+  assert.match(state.sent.at(-1).payload.error,/已变化/)
+  node.inputs = [{name:'value',link:1}]
+  await state.receive('editable-inputs')
+  assert.equal(state.sent.at(-1).payload.result.inputs.length,0)
+})
+
+test('native sync validates the entire edit set before touching any widget', async () => {
+  const state = await native()
+  const node = {id:8,type:'PrimitiveFloat',widgets:[{name:'value',value:3,options:{min:1,max:5}}],inputs:[]}
+  state.app.graph.serialize = () => ({nodes:[{id:8,widgets_values:[node.widgets[0].value]}]})
+  state.app.graph.getNodeById = () => node
+  state.app.graphToPrompt = async () => ({workflow:{nodes:[]},output:{'8':{class_type:node.type,inputs:{value:node.widgets[0].value}}}})
+  await state.receive('editable-inputs')
+  const preview = state.sent.at(-1).payload.result
+  await state.receive('apply-inputs',{fingerprint:preview.fingerprint,inputs:[{node_id:'8',input_name:'value',class_type:'PrimitiveFloat',value:6}]})
+  assert.equal(node.widgets[0].value,3)
+  assert.match(state.sent.at(-1).payload.error,/超出/)
+})

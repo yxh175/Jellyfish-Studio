@@ -1,8 +1,8 @@
 import { useUiText } from '../../../uiText'
 import { useEffect, useId, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { Alert, Button, Descriptions, Dropdown, Input, Modal, Radio, Space, Spin } from 'antd'
-import { MoreOutlined, PlusOutlined } from '@ant-design/icons'
+import { Alert, Button, Descriptions, Input, Modal, Radio, Space, Spin } from 'antd'
+import { PlusOutlined } from '@ant-design/icons'
 import { useNavigate } from 'react-router-dom'
 import { ApiError, StudioDirectingService as Directing } from '../../../services/generated'
 import type { SceneCanvasCreate, StoryboardBasis, StoryboardRequest } from '../../../services/generated'
@@ -45,7 +45,6 @@ export function WorkbenchCanvasCreation({ projectId, chapterId, sequenceId, scen
   const [pending, setPending] = useState(() => savedIntent(key))
   const [draft, setDraft] = useState<Draft>()
   const [stage, setStage] = useState<'configure' | 'confirm'>('configure')
-  const [menuOpen, setMenuOpen] = useState(false)
   const moreButton = useRef<HTMLButtonElement>(null)
   const [basis, setBasis] = useState<StoryboardBasis>()
   const [basisLoading, setBasisLoading] = useState(false)
@@ -150,15 +149,8 @@ export function WorkbenchCanvasCreation({ projectId, chapterId, sequenceId, scen
   const actions = <Space wrap>
     {pending ? !draft && <Button type="primary" loading={submitting} onClick={() => void submit(pending)}>{uiText("核实提交")}</Button>
       : <>
-        <Button type="primary" icon={<PlusOutlined aria-hidden />} disabled={!editable || !!draft} onClick={() => start('storyboard')}>{uiText("生成新分镜画布")}</Button>
-        <Dropdown trigger={['click']} open={menuOpen} onOpenChange={setMenuOpen} menu={{ items: [
-          { key: 'blank', label: uiText("新建空白画布"), disabled: !editable || !!draft, onClick: () => {
-            setMenuOpen(false)
-            requestAnimationFrame(() => start('blank'))
-          } },
-        ] }}>
-          <Button ref={moreButton} aria-label={uiText("画布更多操作")} icon={<MoreOutlined />} disabled={!editable || !!draft}>{uiText("更多")}</Button>
-        </Dropdown>
+        <Button ref={moreButton} type="primary" icon={<PlusOutlined aria-hidden />} disabled={!editable || !!draft} onClick={() => start('blank')}>{uiText("新建空白画布")}</Button>
+        <Button disabled={!editable || !!draft} onClick={() => start('storyboard')}>{uiText("AI 生成分镜画布")}</Button>
       </>}
   </Space>
   return <>

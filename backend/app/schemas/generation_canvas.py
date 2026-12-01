@@ -934,6 +934,7 @@ class CanvasDocument(BaseModel):
     fixed_source: CanvasFixedSource | None = Field(default=None, exclude_if=lambda value: value is None)
     storyboard: CanvasStoryboard | None = Field(default=None, exclude_if=lambda value: value is None)
     archived_sources: list[CanvasFixedSource] = Field(default_factory=list, exclude_if=lambda value: not value)
+    shot_order: list[str] = Field(default_factory=list, exclude_if=lambda value: not value)
 
 
 

@@ -1,6 +1,10 @@
 // Jellyfish-Studio: keep queue selection and retry receipts deterministic.
 import type { ComfyBatchSubmit, ComfyQueueItem } from '../../../services/generated'
 
+export function queueIdentity(row: { sequence_id: string; shot_id?: string | null }) {
+  return row.shot_id ? `${row.sequence_id}:${row.shot_id}` : row.sequence_id
+}
+
 export function canQueueScene(row: ComfyQueueItem) {
   return !row.completed && row.readiness === 'ready' && !row.active_task_id
 }
@@ -18,7 +22,7 @@ export function readBatchReceipt(value: string | null): ComfyBatchSubmit | undef
 
 export function makeBatch(items: ComfyQueueItem[], identities: string[], requestId: string): ComfyBatchSubmit {
   const selected = new Set(identities)
-  return { request_id: requestId, items: items.filter(item => selected.has(item.sequence_id)).map(item => ({
-    sequence_id: item.sequence_id, expected_revision: item.revision, expected_production_version: item.production_version,
+  return { request_id: requestId, items: items.filter(item => selected.has(queueIdentity(item))).map(item => ({
+    sequence_id: item.sequence_id, ...(item.shot_id ? { shot_id: item.shot_id, source_token: item.source_token } : {}), expected_revision: item.revision, expected_production_version: item.production_version,
   })) }
 }

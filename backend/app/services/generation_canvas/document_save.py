@@ -87,6 +87,9 @@ async def prepare_document(db, project_id: str | None, canvas, raw_document: dic
         if target and target.card_id in previous_cards and (not any(source.id == target.card_id for source in document.cards) or any(edge['source_card'] == target.card_id and edge['target_card'] == card.id for edge in canvas.document.get('edges', [])) and not any(edge.source_card == target.card_id and edge.target_card == card.id for edge in document.edges)):
             raise diagnostic('REFERENCE_IN_USE', '请先解除构图的运镜关联再删除来源', {'card_id': card.id, 'path': ['frame_target']})
     validate_graph(document, previous_document)
+    if document.shot_order:
+        from app.services.scene_comfy.shot_source import shot_cards
+        document.shot_order = [card.id for card in shot_cards(document)]
     detached_proofs, moved_sources = await history.validate_detached_results(
         document, previous_document, canvas.detached_proofs,
     )

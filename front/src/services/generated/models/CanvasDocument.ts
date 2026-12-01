@@ -61,4 +61,5 @@ export type CanvasDocument = {
     fixed_source?: (CanvasFixedSource | null);
     storyboard?: (CanvasStoryboard | null);
     archived_sources?: Array<CanvasFixedSource>;
+    shot_order?: Array<string>;
 };

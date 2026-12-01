@@ -215,14 +215,14 @@ class CanvasStore:
         await attach_draft_conversation(self, command, receipt)
         return receipt
 
-    async def save(self, canvas_id: str, command: CanvasSave) -> dict:
+    async def save(self, canvas_id: str, command: CanvasSave, *, receipt_fields: dict | None = None) -> dict:
         """原回执优先于当前 revision；CAS 与回执在同一外层事务内落库。"""
         canvas = await self.get(canvas_id, lock=True)
         digest = self.command_digest(command.model_dump(exclude={'request_id'}))
         receipt = await self.save_receipt(canvas_id, command.request_id, digest)
         if receipt:
             return receipt
-        return await self._write(canvas, command, digest)
+        return await self._write(canvas, command, digest, receipt_fields=receipt_fields)
 
     @staticmethod
     def command_digest(body: dict) -> str:
@@ -284,10 +284,13 @@ class CanvasStore:
         check_edge_revisions = canvas.check_edge_revisions
         if changed:
             check_edge_revisions = {**(check_edge_revisions or {}), **dict.fromkeys(changed, command.expected_revision + 1)}
+        from app.services.scene_comfy.shot_source import source_versions
+        comfy_versions = source_versions(prepared.document, prepared.previous_document, canvas.comfy_source_versions)
         result = await self.db.execute(update(GenerationCanvas).where(
             GenerationCanvas.id == canvas_id, GenerationCanvas.revision == command.expected_revision).values(
                 document=prepared.document.model_dump(), revision=command.expected_revision + 1,
-                card_types=prepared.identities, detached_proofs=prepared.detached_proofs, check_edge_revisions=check_edge_revisions))
+                card_types=prepared.identities, detached_proofs=prepared.detached_proofs, check_edge_revisions=check_edge_revisions,
+                comfy_source_versions=comfy_versions))
         if result.rowcount != 1:
             raise diagnostic('REVISION_CONFLICT', '服务端已有新修订，请重新读取', {'canvas_id': canvas_id}, status=409)
         await CanvasChecks(self.db, self.project_id).cancel_changed_targets(canvas_id, changed)

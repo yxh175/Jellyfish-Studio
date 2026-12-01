@@ -22,7 +22,10 @@ from app.api.v1.routes.studio import (
     project_assets,
 )
 
+from . import comfy_shots
+
 router = APIRouter()
+router.include_router(comfy_shots.router)
 router.include_router(scene_comfy.router)
 router.include_router(scene_comfy.chapter_router)
 

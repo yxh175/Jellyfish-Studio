@@ -53,7 +53,7 @@ class ComfyExecutor:
     async def submit(self, task):
         async with self.sessions.begin() as db:
             if await production.skip_completed_before_submission(db, task):
-                await TaskService(db).request_cancel(task.id, reason='场次已完成或已退出当前划分，跳过排队任务')
+                await TaskService(db).request_cancel(task.id, reason='制作计划已变化或已完成，跳过排队任务')
                 await TaskService(db).finish(task.id, cancelled=True)
                 return
         snapshot = task.input_snapshot
@@ -77,7 +77,7 @@ class ComfyExecutor:
                 raise HTTPException(422, 'ComfyUI 未保留参考图片名称，请重新选图')
         async with self.sessions.begin() as db:
             if await production.skip_completed_before_submission(db, task):
-                await TaskService(db).request_cancel(task.id, reason='场次已完成或已退出当前划分，跳过排队任务')
+                await TaskService(db).request_cancel(task.id, reason='制作计划已变化或已完成，跳过排队任务')
                 await TaskService(db).finish(task.id, cancelled=True)
                 return
             if not await TaskService(db).begin_provider_submission(task.id, worker_id=self.worker_id):
@@ -184,6 +184,6 @@ class ComfyExecutor:
             # Same Sequence -> Task lock order as API submissions and manual marks.
             from app.models.directing import Sequence
             from sqlalchemy import select
-            await db.scalar(select(Sequence).where(Sequence.id == task.target_id).with_for_update())
+            await db.scalar(select(Sequence).where(Sequence.id == task.input_snapshot.get('sequence_id', task.target_id)).with_for_update())
             finished = await TaskService(db).finish(task.id, result={'prompt_id': identity, 'artifact_count': len(descriptors)})
             await production.complete_task(db, finished)

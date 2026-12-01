@@ -23,6 +23,7 @@ class GenerationCanvas(Base, TimestampMixin):
     card_types: Mapped[dict[str, str]] = mapped_column(JSON, nullable=False, default=dict)
     check_edge_revisions: Mapped[dict[str, int] | None] = mapped_column(JSON, nullable=True)
     detached_proofs: Mapped[dict[str, dict[str, Any]] | None] = mapped_column(JSON, nullable=True)
+    comfy_source_versions: Mapped[dict[str, int] | None] = mapped_column(JSON, nullable=True)
 
 
 class CanvasSaveReceipt(Base):

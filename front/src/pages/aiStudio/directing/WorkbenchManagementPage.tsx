@@ -14,7 +14,7 @@ import {
 import { apiErrorMessage } from '../../../services/apiErrorMessage'
 import { SceneObjectPreparation } from './SceneObjectPreparation'
 import { WorkbenchCanvasCards } from './WorkbenchCanvasCards'
-import { SceneComfyWorkbench } from './SceneComfyWorkbench'
+import { ComfyStoryboardWorkbench } from './ComfyStoryboardWorkbench'
 import { WorkbenchDivisionStep } from './WorkbenchDivisionStep'
 import { useWorkspaceDraftStatus, WorkspaceDrafts } from './WorkspaceDrafts'
 import './workbench-management.css'
@@ -332,7 +332,7 @@ function ChapterManagement({ projectId, chapterId }: { projectId: string; chapte
           {invalidScene && <Alert type="error" showIcon message={uiText("此场次不属于当前章节或已不可用")} />}
           {!selected && !invalidScene && <p>{current.length ? uiText("请选择当前场次继续制作。") : uiText("本章没有当前场次，可从历史场次查看已有内容。")}</p>}
           {selected && <section key={selected.id} className="management-scene-production" aria-labelledby="management-current-scene">
-            {step === 'comfy' && <SceneComfyWorkbench {...{ projectId, chapterId, historical }} key={selected.id} sequenceId={selected.id} actionHost={storyboardActions} />}
+            {step === 'comfy' && <ComfyStoryboardWorkbench {...{ projectId, chapterId, historical }} key={selected.id} sequenceId={selected.id} actionHost={storyboardActions} />}
             {step === 'objects' && <SceneObjectPreparation {...{ projectId, chapterId }} sequenceId={selected.id}
               editable={!historical && !!selected.source_excerpt.trim()}
               management={{ host: objectActions, filterHost, notices: <>{loadError}{retiredNotice}{sceneNotices}</>,

@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Alert, Button, Collapse, Empty, Input, Modal, Select, Space, Spin, Tag } from 'antd'
 import { useUiText } from '../../../uiText'
-import { StudioComfyService, type ComfyBinding, type ComfyProductionRead, type ComfyRunRead, type ComfyRunSubmit, type ComfyWorkflowRead } from '../../../services/generated'
+import { StudioComfyService, type ComfyBinding, type ComfyProductionRead, type ComfyRunRead, type ComfyRunSubmit, type ComfyWorkflowRead, type ComfyShotRead, type ComfyParameterBinding } from '../../../services/generated'
 import { apiErrorMessage } from '../../../services/apiErrorMessage'
 import { buildFileDownloadUrl } from '../assets/utils'
 import { useWorkspaceDraft, useWorkspaceDraftStatus } from './WorkspaceDrafts'
@@ -11,17 +11,25 @@ import { ComfyAssetPicker } from './ComfyAssetPicker'
 import { ComfySceneAssets } from './ComfySceneAssets'
 import { ComfyChapterQueue } from './ComfyChapterQueue'
 import { editorAddress, nativeBridge, type NativeSnapshot } from './comfyBridge'
+import { comfyExecutionApi } from './comfyExecutionApi'
+import { ComfyShotSync, type EditableInputs } from './ComfyShotSync'
 import './scene-comfy.css'
 
 const statusLabels: Record<string, string> = { queued: '排队中', running: '运行中', succeeded: '运行成功', failed: '失败', cancelled: '已取消' }
-type Props = { projectId: string; chapterId: string; sequenceId: string; historical: boolean; actionHost: HTMLDivElement | null }
+export type SceneComfyProps = { projectId: string; chapterId: string; sequenceId: string; historical: boolean; actionHost: HTMLDivElement | null }
+type Props = SceneComfyProps & { shotId?: string; sourcePending?: boolean; onChanged?: () => void }
+type Configuration = ComfyWorkflowRead & Partial<ComfyShotRead>
 
-export function SceneComfyWorkbench({ projectId, chapterId, sequenceId, historical, actionHost }: Props) {
+export function SceneComfyWorkbench({ projectId, chapterId, sequenceId, historical, actionHost, shotId, sourcePending, onChanged }: Props) {
   const uiText = useUiText()
   const scope = { projectId, chapterId, sequenceId }
-  const pendingKey = `comfy-submission:${projectId}:${sequenceId}`
-  const [config, setConfig] = useState<ComfyWorkflowRead>()
-  const configRef = useRef<ComfyWorkflowRead>()
+  const api = comfyExecutionApi(scope, shotId)
+  const pendingKey = `comfy-submission:${projectId}:${shotId ?? sequenceId}`
+  const [config, setConfig] = useState<Configuration>()
+  const configRef = useRef<Configuration>()
+  const [syncPreview, setSyncPreview] = useState<{ config: ComfyShotRead; inputs: EditableInputs }>()
+  const [imageInputs, setImageInputs] = useState<EditableInputs['inputs']>([]), [imageTarget, setImageTarget] = useState('')
+  const [sync, setSync] = useState<{ source_token: string; sync_mode: 'pending' | 'synced' | 'override'; parameter_bindings: ComfyParameterBinding[] }>()
   const [production, setProduction] = useState<ComfyProductionRead>({})
   const productionRef = useRef<ComfyProductionRead>({})
   const acceptProduction = useCallback((value: ComfyProductionRead) => {
@@ -44,6 +52,7 @@ export function SceneComfyWorkbench({ projectId, chapterId, sequenceId, historic
   const [productionError, setProductionError] = useState('')
   const [picker, setPicker] = useState(false), [workflowOpen, setWorkflowOpen] = useState(false)
   const [assetsOpen, setAssetsOpen] = useState(false), [queueOpen, setQueueOpen] = useState(false)
+  const [sceneAssetProduction, setSceneAssetProduction] = useState<ComfyProductionRead>()
   const [workflows, setWorkflows] = useState<string[]>([]), [workflowPath, setWorkflowPath] = useState<string>()
   const [pending, setPending] = useState<ComfyRunSubmit | undefined>(() => {
     try { const value = JSON.parse(localStorage.getItem(pendingKey) ?? 'null'); return typeof value?.request_id === 'string' && Number.isInteger(value.expected_revision) ? value : undefined } catch { return undefined }
@@ -55,14 +64,14 @@ export function SceneComfyWorkbench({ projectId, chapterId, sequenceId, historic
   const drafts = useWorkspaceDraftStatus()
   const refreshProduction = useCallback(async () => {
     try {
-      const response = await StudioComfyService.comfySceneProduction({ projectId, chapterId, sequenceId })
+      const response = await comfyExecutionApi({ projectId, chapterId, sequenceId }, shotId).production()
       if (mounted.current && response.data) { acceptProduction(response.data); setProductionError('') }
     } catch (cause) { if (mounted.current) setProductionError(apiErrorMessage(cause)) }
-  }, [projectId, chapterId, sequenceId, acceptProduction])
+  }, [projectId, chapterId, sequenceId, shotId, acceptProduction])
   const refreshRuns = useCallback(async () => {
-    try { const response = await StudioComfyService.comfySceneRuns({ projectId, chapterId, sequenceId }); if (mounted.current) { setRuns(response.data ?? []); setRunError('') } }
+    try { const response = await comfyExecutionApi({ projectId, chapterId, sequenceId }, shotId).runs(); if (mounted.current) { setRuns(response.data ?? []); setRunError('') } }
     catch (cause) { if (mounted.current) setRunError(apiErrorMessage(cause)) }
-  }, [projectId, chapterId, sequenceId])
+  }, [projectId, chapterId, sequenceId, shotId])
   useEffect(() => {
     mounted.current = true
     void refreshRuns()
@@ -77,16 +86,16 @@ export function SceneComfyWorkbench({ projectId, chapterId, sequenceId, historic
   useEffect(() => {
     let active = true
     setError('')
-    void StudioComfyService.comfySceneRead({ projectId, chapterId, sequenceId }).then(response => {
+    void comfyExecutionApi({ projectId, chapterId, sequenceId }, shotId).read().then(response => {
       if (!active) return
       if (!response.data) throw new Error(uiText('工作流配置读取失败'))
-      const value = response.data
+      const value = response.data as Configuration
       configRef.current = value; setConfig(value); setName(value.name ?? ''); setNotes(value.notes ?? ''); setBindings(value.bindings ?? [])
       acceptProduction(value.production ?? {})
       setEditorUrl(value.editor_url ?? 'http://127.0.0.1:8188'); setConnectionUrl(value.editor_url ?? 'http://127.0.0.1:8188'); setDirty(false)
     }).catch(cause => { if (active) setError(apiErrorMessage(cause)) })
     return () => { active = false }
-  }, [projectId, chapterId, sequenceId, retry, uiText, acceptProduction])
+  }, [projectId, chapterId, sequenceId, shotId, retry, uiText, acceptProduction])
   const address = (() => { try { return editorAddress(editorUrl, session) } catch { return undefined } })()
   const hasConfig = !!config, editorOrigin = address?.origin
   useEffect(() => {
@@ -96,7 +105,7 @@ export function SceneComfyWorkbench({ projectId, chapterId, sequenceId, historic
       if (!active) return
       if (type === 'ready' && !loading) {
         loading = true; setReady(true); setBridgeError('')
-        void client.request('load', { sceneId: sequenceId, workflow: configRef.current?.workflow ?? null }).then(() => {
+        void client.request('load', { sceneId: shotId ?? sequenceId, workflow: configRef.current?.workflow ?? null }).then(() => {
           if (active) setLoaded(true)
         }).catch(cause => { if (active) setBridgeError(apiErrorMessage(cause)) })
       } else if (type === 'changed' && !historical) setDirty(true)
@@ -109,7 +118,7 @@ export function SceneComfyWorkbench({ projectId, chapterId, sequenceId, historic
     client.notify('hello')
     return () => { active = false; clearInterval(hello); clearTimeout(warn); client.close(); bridge.current = undefined; setReady(false); setLoaded(false) }
     // The saved configuration ref is loaded once per native editor session.
-  }, [hasConfig, editorOrigin, session, sequenceId, historical, uiText])
+  }, [hasConfig, editorOrigin, session, sequenceId, shotId, historical, uiText])
 
   const save = async () => {
     if (operation.current || !bridge.current || !loaded || historical || pending) return false
@@ -117,12 +126,12 @@ export function SceneComfyWorkbench({ projectId, chapterId, sequenceId, historic
     try {
       const snapshot = await bridge.current.request<NativeSnapshot>('snapshot')
       const validBindings = bindings.filter(binding => snapshot.prompt[binding.node_id]?.inputs[binding.input_name ?? 'image'] === binding.filename)
-      const response = await StudioComfyService.comfySceneSave({ ...scope, requestBody: {
+      const response = await api.save({
         expected_revision: configRef.current?.revision ?? 0, name: name.trim(), notes, editor_url: editorUrl,
         workflow: snapshot.workflow, prompt: snapshot.prompt, bindings: validBindings,
-      } })
+      }, shotId ? sync ?? { source_token: configRef.current!.source_token!, sync_mode: configRef.current?.sync_mode ?? 'pending', parameter_bindings: configRef.current?.parameter_bindings ?? [] } : undefined)
       if (!response.data) throw new Error(uiText('保存未返回配置，请重新载入后核对'))
-      configRef.current = response.data; setConfig(response.data); setBindings(response.data.bindings ?? []); setDirty(false)
+      configRef.current = response.data as Configuration; setConfig(response.data as Configuration); setBindings(response.data.bindings ?? []); setDirty(false); setSync(undefined); onChanged?.()
       acceptProduction(response.data.production ?? {})
       const nativeState = await bridge.current.request<{ dirty: boolean }>('mark-saved', { fingerprint: snapshot.fingerprint })
       setDirty(nativeState.dirty)
@@ -141,8 +150,8 @@ export function SceneComfyWorkbench({ projectId, chapterId, sequenceId, historic
     }
     operation.current = true; setBusy(true); setError('')
     try {
-      await StudioComfyService.comfySceneRun({ ...scope, requestBody: submission })
-      localStorage.removeItem(pendingKey); setPending(undefined); await refreshRuns(); await refreshProduction()
+      await api.run(submission)
+      localStorage.removeItem(pendingKey); setPending(undefined); await refreshRuns(); await refreshProduction(); onChanged?.()
     } catch (cause) {
       const status = (cause as { status?: number }).status
       if (status && status >= 400 && status < 500) { localStorage.removeItem(pendingKey); setPending(undefined) }
@@ -156,22 +165,23 @@ export function SceneComfyWorkbench({ projectId, chapterId, sequenceId, historic
     if (dirty && !await save()) return
     operation.current = true; setBusy(true); setError('')
     try {
-      const response = await StudioComfyService.comfySceneCompletion({ ...scope, requestBody: {
+      const response = await api.completion({
         expected_revision: configRef.current?.revision ?? 0, expected_version: productionRef.current.version ?? 0,
         completed,
-      } })
+      })
       if (!response.data) throw new Error(uiText('完成标记未返回保存结果，请刷新后核对'))
       acceptProduction(response.data)
+      onChanged?.()
     } catch (cause) { setError(apiErrorMessage(cause)); void refreshProduction() }
     finally { operation.current = false; setBusy(false) }
   }
   useWorkspaceDraft({ name: '场次 ComfyUI 工作流', dirty, busy, save,
     saveBlockedReason: pending ? uiText('请先核实上一次提交') : undefined,
     discard: () => {
-      setDirty(false); setName(configRef.current?.name ?? ''); setNotes(configRef.current?.notes ?? ''); setBindings(configRef.current?.bindings ?? [])
+      setDirty(false); setSync(undefined); setName(configRef.current?.name ?? ''); setNotes(configRef.current?.notes ?? ''); setBindings(configRef.current?.bindings ?? [])
       if (bridge.current && loaded) {
         setBusy(true)
-        void bridge.current.request('load', { sceneId: sequenceId, workflow: configRef.current?.workflow ?? null })
+        void bridge.current.request('load', { sceneId: shotId ?? sequenceId, workflow: configRef.current?.workflow ?? null })
           .catch(cause => setBridgeError(apiErrorMessage(cause))).finally(() => setBusy(false))
       }
     } })
@@ -184,6 +194,28 @@ export function SceneComfyWorkbench({ projectId, chapterId, sequenceId, historic
     setBusy(true); setError('')
     try { const result = await bridge.current.request<{ files: string[] }>('list-workflows'); setWorkflows(result.files); setWorkflowOpen(true) }
     catch (cause) { setError(apiErrorMessage(cause)) }
+    finally { setBusy(false) }
+  }
+  const previewSync = async () => {
+    if (!bridge.current || !shotId || operation.current) return
+    operation.current = true; setBusy(true); setError('')
+    try {
+      const current = (await StudioComfyService.comfyShotRead({ ...scope, shotId })).data
+      if (!current) throw new Error(uiText('镜头读取失败，请重试'))
+      if (current.revision !== configRef.current?.revision) throw new Error(uiText('工作流已在其他窗口更新，请先重新载入核对'))
+      const inputs = await bridge.current.request<EditableInputs>('editable-inputs')
+      setSyncPreview({ config: { ...current, parameter_bindings: sync?.parameter_bindings ?? current.parameter_bindings }, inputs })
+    } catch (cause) { setError(apiErrorMessage(cause)) }
+    finally { operation.current = false; setBusy(false) }
+  }
+  const openAssets = async () => {
+    if (!shotId) { setAssetsOpen(true); return }
+    setBusy(true); setError('')
+    try {
+      const response = await StudioComfyService.comfySceneProduction(scope)
+      if (!response.data) throw new Error(uiText('本场资产读取失败'))
+      setSceneAssetProduction(response.data); setAssetsOpen(true)
+    } catch (cause) { setError(apiErrorMessage(cause)) }
     finally { setBusy(false) }
   }
   const loadWorkflow = async () => {
@@ -202,16 +234,27 @@ export function SceneComfyWorkbench({ projectId, chapterId, sequenceId, historic
       const response = await fetch(url)
       if (!response.ok) throw new Error(uiText('参考图片读取失败'))
       const blob = await response.blob()
-      const result = await bridge.current.request<{ nodeId: string; filename: string }>('insert-image', { fileId, label, mime: blob.type, bytes: await blob.arrayBuffer() })
-      setBindings(current => [...current, { file_id: fileId, node_id: result.nodeId, input_name: 'image', filename: result.filename, label }]); setDirty(true); setPicker(false)
+      const result = await bridge.current.request<{ nodeId: string; filename: string }>('insert-image', { fileId, label, nodeId: imageTarget || undefined, mime: blob.type, bytes: await blob.arrayBuffer() })
+      setBindings(current => [...current.filter(item => item.node_id !== result.nodeId || (item.input_name ?? 'image') !== 'image'), { file_id: fileId, node_id: result.nodeId, input_name: 'image', filename: result.filename, label }]); setDirty(true); setPicker(false)
     } catch (cause) { setError(apiErrorMessage(cause)) }
     finally { operation.current = false; setBusy(false) }
   }
+  const openImagePicker = async () => {
+    if (!bridge.current) return
+    setBusy(true); setError('')
+    try {
+      const result = await bridge.current.request<EditableInputs>('editable-inputs')
+      setImageInputs(result.inputs.filter(item => item.class_type === 'LoadImage' && item.input_name === 'image'))
+      setImageTarget(''); setPicker(true)
+    } catch (cause) { setError(apiErrorMessage(cause)) }
+    finally { setBusy(false) }
+  }
   const actions = <Space wrap>
     <Button disabled={busy || !ready || historical || !!pending} onClick={() => void chooseWorkflow()}>{uiText('选择本机工作流')}</Button>
-    <Button disabled={busy || !loaded || historical || !!pending} onClick={() => setPicker(true)}>{uiText('添加资产图片')}</Button>
-    <Button disabled={busy || !loaded || historical || !!pending} loading={busy} onClick={() => void save()}>{uiText('保存本场次')}</Button>
-    <Button type="primary" disabled={busy || historical || !pending && (!loaded || !!production.active_task_id)} onClick={() => void run()}>{pending ? uiText('核实提交') : production.completed ? uiText('重新生成本场') : uiText('试跑本场')}</Button>
+    <Button disabled={busy || !loaded || historical || !!pending} onClick={() => void openImagePicker()}>{uiText('添加资产图片')}</Button>
+    {shotId && <Button disabled={busy || !loaded || historical || !!pending} onClick={() => void previewSync()}>{uiText('同步镜头参数')}</Button>}
+    <Button disabled={busy || !loaded || historical || !!pending} loading={busy} onClick={() => void save()}>{uiText(shotId ? '保存本镜头' : '保存本场次')}</Button>
+    <Button type="primary" disabled={busy || historical || !pending && (!loaded || !!production.active_task_id)} onClick={() => void run()}>{pending ? uiText('核实提交') : production.completed ? uiText(shotId ? '重新生成镜头' : '重新生成本场') : uiText(shotId ? '试跑镜头' : '试跑本场')}</Button>
     <Button disabled={busy || historical || !!pending} onClick={() => drafts.transition(() => setQueueOpen(true))}>{uiText('章节执行队列')}</Button>
     <Button disabled={busy} onClick={() => { setConnectionUrl(editorUrl); setConnectionOpen(true) }}>{uiText('连接设置')}</Button>
   </Space>
@@ -222,6 +265,8 @@ export function SceneComfyWorkbench({ projectId, chapterId, sequenceId, historic
     {bridgeError && <Alert type="warning" message={bridgeError} action={<Button onClick={() => drafts.transition(() => { setSession(crypto.randomUUID()); setBridgeError('') })}>{uiText('重新连接')}</Button>} />}
     {pending && <Alert type="warning" message={uiText('上次提交尚待核实，请使用原凭据核实；不会重复创建任务。')} />}
     {historical && <Alert type="info" message={uiText('历史场次仅可查看保存的工作流与运行记录')} />}
+    {shotId && <Alert type={(sync?.sync_mode ?? config?.sync_mode) === 'pending' || !sync && (sourcePending || config?.source_changed) ? 'warning' : 'info'}
+      message={uiText(sync?.sync_mode === 'synced' ? '已应用镜头参数，请保存本镜头' : sync?.sync_mode === 'override' ? '已确认保留原生参数，请保存本镜头' : sourcePending || config?.source_changed ? '请同步镜头参数，或核对后确认保留原生参数，再保存执行' : config?.sync_mode === 'synced' ? '当前镜头参数已同步' : '当前镜头已确认使用原生参数')} />}
     {productionError && <Alert type="error" message={productionError} action={<Button onClick={() => void refreshProduction()}>{uiText('刷新状态')}</Button>} />}
     <div className="comfy-config-heading"><Input aria-label={uiText('本场工作流名称')} value={name} disabled={historical || busy || !!pending} maxLength={255} onChange={event => { setName(event.target.value); setDirty(true) }} />
       <Tag color={loaded ? 'success' : undefined}>{loaded ? uiText('原生编辑器已连接') : uiText('等待原生编辑器')}</Tag><span role="status">{dirty ? uiText('有未保存修改') : config?.revision ? uiText('已保存') : uiText('尚未保存')}</span></div>
@@ -229,8 +274,8 @@ export function SceneComfyWorkbench({ projectId, chapterId, sequenceId, historic
       <Tag color={production.completed ? 'success' : undefined}>{production.completed ? uiText('已完成') : uiText('未完成')}</Tag>
       {production.active_task_status && <Tag color="processing">{uiText(statusLabels[production.active_task_status] ?? production.active_task_status)}</Tag>}
       <Button disabled={busy || historical || !!pending || !config} onClick={() => void markCompletion()}>{production.completed ? uiText('标记未完成') : uiText('标记已完成')}</Button>
-      <Button disabled={busy || !!pending || !config} onClick={() => setAssetsOpen(true)}>{uiText('规划本场资产')} ({production.assets?.length ?? 0})</Button>
-      <span className="comfy-secondary-text">{production.active_task_id ? uiText('修改标记不会中断已提交的任务') : uiText('已完成的场次会在批量执行时跳过')}</span>
+      <Button disabled={busy || !!pending || !config} onClick={() => void openAssets()}>{uiText('规划本场资产')} ({production.assets?.length ?? 0})</Button>
+      <span className="comfy-secondary-text">{production.active_task_id ? uiText('修改标记不会中断已提交的任务') : uiText(shotId ? '已完成的镜头会在批量执行时跳过' : '已完成的场次会在批量执行时跳过')}</span>
     </div>
     <Collapse size="small" items={[{ key: 'basis', label: uiText('原文与本场制作说明'), children: <div className="comfy-basis"><p>{config?.source_excerpt || uiText('暂无原文摘录')}</p>
       {config?.source_changed && <Alert type="warning" message={uiText('原文依据已变化，保存前请核对工作流')} />}
@@ -258,8 +303,16 @@ export function SceneComfyWorkbench({ projectId, chapterId, sequenceId, historic
       {!workflows.length && <Empty description={uiText('本机暂无已保存工作流，也可直接在原生编辑器中打开或创建')} />}
     </Modal>
     {picker && <ComfyAssetPicker projectId={projectId} sceneAssets={production.assets ?? []} busy={busy}
-      onPlan={() => { setPicker(false); setAssetsOpen(true) }} onClose={() => setPicker(false)} onSelect={insertImage} />}
-    {assetsOpen && <ComfySceneAssets {...{ projectId, chapterId, sequenceId, production, historical }} onSaved={acceptProduction} onClose={() => setAssetsOpen(false)} />}
-    {queueOpen && <ComfyChapterQueue {...{ projectId, chapterId }} onClose={() => setQueueOpen(false)} onChanged={() => { void refreshRuns(); void refreshProduction() }} />}
+      targetControl={<label className="comfy-sync-fields">{uiText('图片接收位置')}<Select aria-label={uiText('图片接收位置')} disabled={busy} value={imageTarget} onChange={setImageTarget}
+        options={[{ value: '', label: uiText('新建图片节点') }, ...imageInputs.map(item => ({ value: item.node_id, label: item.label }))]} /></label>}
+      onPlan={() => { setPicker(false); void openAssets() }} onClose={() => setPicker(false)} onSelect={insertImage} />}
+    {assetsOpen && <ComfySceneAssets {...{ projectId, chapterId, sequenceId, historical }} production={shotId ? sceneAssetProduction! : production}
+      onSaved={value => { if (shotId) { setSceneAssetProduction(value); acceptProduction({ ...productionRef.current, assets: value.assets }) } else acceptProduction(value) }} onClose={() => setAssetsOpen(false)} />}
+    {queueOpen && <ComfyChapterQueue {...{ projectId, chapterId }} onClose={() => setQueueOpen(false)} onChanged={() => { void refreshRuns(); void refreshProduction(); onChanged?.() }} />}
+    {syncPreview && bridge.current && <ComfyShotSync native={bridge.current} config={syncPreview.config} initial={syncPreview.inputs}
+      onClose={() => setSyncPreview(undefined)} onApply={(_, parameterBindings, mode) => {
+        setSync({ source_token: syncPreview.config.source_token, sync_mode: mode, parameter_bindings: parameterBindings })
+        setConfig(current => current && { ...current, source_excerpt: syncPreview.config.source_excerpt }); setDirty(true); setSyncPreview(undefined)
+      }} />}
   </div>
 }

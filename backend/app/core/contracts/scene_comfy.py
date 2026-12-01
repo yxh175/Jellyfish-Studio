@@ -131,12 +131,16 @@ class ComfyRunRead(BaseModel):
 
 class ComfyQueueItem(BaseModel):
     sequence_id: str
+    shot_id: str | None = None
+    shot_name: str | None = None
+    shot_position: int | None = None
+    source_token: str | None = None
     title: str
     position: int
     revision: int
     production_version: int
     completed: bool
-    readiness: Literal['ready', 'unconfigured', 'missing_image']
+    readiness: Literal['ready', 'unconfigured', 'missing_image', 'sync_required', 'missing_canvas']
     active_task_id: str | None = None
     task_status: str | None = None
     task_stage: str | None = None
@@ -146,6 +150,8 @@ class ComfyQueueItem(BaseModel):
 class ComfyBatchItem(BaseModel):
     model_config = ConfigDict(extra='forbid')
     sequence_id: str = Field(min_length=1, max_length=64)
+    shot_id: str | None = Field(default=None, min_length=1, max_length=64)
+    source_token: str | None = Field(default=None, min_length=64, max_length=64)
     expected_revision: int = Field(ge=0)
     expected_production_version: int = Field(ge=0)
 
@@ -158,6 +164,7 @@ class ComfyBatchSubmit(BaseModel):
 
 class ComfyBatchDecision(BaseModel):
     sequence_id: str
+    shot_id: str | None = None
     decision: Literal['queued', 'completed', 'active', 'not_ready', 'changed']
     task_id: str | None = None
     detail: str = ''

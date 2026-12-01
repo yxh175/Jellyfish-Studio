@@ -6,7 +6,7 @@ from fastapi import HTTPException
 from sqlalchemy import func, select
 from app.core.contracts.scene_comfy import ComfyRunSubmit
 from app.models.directing import Sequence
-from app.models.scene_comfy import SceneComfyBatch, SceneComfyProduction, SceneComfyWorkflow
+from app.models.scene_comfy import SceneComfyBatch, SceneComfyProduction, SceneComfyWorkflow, SceneComfyPlan
 from app.models.studio import Chapter, FileItem
 from app.models.task import Task
 from app.services.scene_comfy import configuration, production
@@ -42,6 +42,11 @@ async def read_queue(db, project_id, chapter_id):
         FileItem.deleted_at.is_(None), FileItem.delete_requested_at.is_(None))))
     rows = []
     for scene in scenes:
+        plan = await db.get(SceneComfyPlan, scene.id)
+        if plan and plan.canvas_id:
+            from app.services.scene_comfy.shot_queue import read_shot_queue
+            rows.extend(await read_shot_queue(db, project_id, chapter_id, scene))
+            continue
         config, state = configs.get(scene.id), states.get(scene.id)
         task = active.get(scene.id) or latest.get(scene.id)
         readiness = ('unconfigured' if config is None or not config.prompt else
@@ -56,6 +61,17 @@ async def read_queue(db, project_id, chapter_id):
 
 async def batch_decision(db, project_id, chapter_id, batch_id, item):
     await configuration.require_scene(db, project_id, chapter_id, item.sequence_id, editable=True)
+    if item.shot_id:
+        from app.services.scene_comfy.shot_queue import shot_batch_decision
+        return await shot_batch_decision(db, project_id, chapter_id, batch_id, item)
+    plan = await db.get(SceneComfyPlan, item.sequence_id, populate_existing=True)
+    if plan and plan.canvas_id:
+        return dict(sequence_id=item.sequence_id, decision='changed', detail='本场已按分镜制作，请刷新后选择镜头')
+    return await legacy_batch_decision(db, project_id, chapter_id, batch_id, item)
+
+
+async def legacy_batch_decision(db, project_id, chapter_id, batch_id, item):
+    """Keep pre-storyboard scene receipts and admission behavior intact."""
     config = await db.get(SceneComfyWorkflow, item.sequence_id, populate_existing=True)
     state = await db.get(SceneComfyProduction, item.sequence_id, populate_existing=True)
     base = dict(sequence_id=item.sequence_id)
@@ -83,20 +99,31 @@ async def batch_decision(db, project_id, chapter_id, batch_id, item):
 async def submit_batch(db, project_id, chapter_id, body):
     # Serialize receipts at the chapter, and acquire scene locks in a stable order.
     await require_chapter(db, project_id, chapter_id, lock=True)
-    fingerprint = sha256(json.dumps(body.model_dump(), sort_keys=True, separators=(',', ':')).encode()).hexdigest()
+    # Optional shot fields must not change fingerprints of pre-shot receipts.
+    fingerprint = sha256(json.dumps(body.model_dump(exclude_none=True), sort_keys=True, separators=(',', ':')).encode()).hexdigest()
     receipt = await db.get(SceneComfyBatch, (chapter_id, body.request_id), populate_existing=True)
     if receipt:
         if receipt.request_hash != fingerprint:
             raise HTTPException(409, '该批次请求已用于其他内容，请核实原批次')
         return receipt.response
-    items = {item.sequence_id: item for item in body.items}
+    items = {(item.sequence_id, item.shot_id): item for item in body.items}
     if len(items) != len(body.items):
-        raise HTTPException(422, '同一批次不能重复选择场次')
-    scenes = list(await db.scalars(select(Sequence).where(Sequence.id.in_(items), Sequence.chapter_id == chapter_id,
+        raise HTTPException(422, '同一批次不能重复选择制作单元')
+    scene_ids = {item.sequence_id for item in body.items}
+    scenes = list(await db.scalars(select(Sequence).where(Sequence.id.in_(scene_ids), Sequence.chapter_id == chapter_id,
         Sequence.is_current.is_(True)).order_by(Sequence.position, Sequence.id)))
-    if len(scenes) != len(items):
+    if len(scenes) != len(scene_ids):
         raise HTTPException(422, '请选择本章当前场次，历史场次不能进入队列')
-    decisions = [await batch_decision(db, project_id, chapter_id, body.request_id, items[scene.id]) for scene in scenes]
+    decisions = []
+    from app.services.scene_comfy import plans
+    for scene in scenes:
+        await configuration.require_scene(db, project_id, chapter_id, scene.id, editable=True)
+        _, _, document = await plans.adopted_canvas(db, project_id, scene.id, lock=True)
+        from app.services.scene_comfy.shot_source import shot_cards
+        order = {plans.execution_id(scene.id, document.id, card.id): index for index, card in enumerate(shot_cards(document))} if document else {}
+        selected = [item for item in body.items if item.sequence_id == scene.id]
+        for item in sorted(selected, key=lambda item, ordering=order: (ordering.get(item.shot_id, -1), item.shot_id or '')):
+            decisions.append(await batch_decision(db, project_id, chapter_id, body.request_id, item))
     response = dict(request_id=body.request_id, items=decisions)
     db.add(SceneComfyBatch(chapter_id=chapter_id, request_id=body.request_id, request_hash=fingerprint, response=response))
     await db.flush()

@@ -22,6 +22,17 @@
 .comfy-asset-images .ant-btn { height:auto; display:flex; flex-direction:column; padding:8px; gap:6px; }
 .comfy-asset-images img { width:100%; height:160px; object-fit:contain; }
 .comfy-workflow-select { width:100%; }
+.comfy-plan-heading { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px; }
+.comfy-plan-heading p { margin:4px 0 0; }
+.comfy-plan-heading > span { font-variant-numeric:tabular-nums; }
+.comfy-plan-select { min-width:220px; max-width:min(100%,440px); }
+.comfy-plan-controls { max-width:100%; }
+.comfy-sync-fields { display:grid; gap:20px; margin-block:16px; }
+.comfy-sync-fields label { display:grid; gap:8px; }
+.comfy-sync-diff { margin-block:24px; }
+.comfy-sync-diff h3 { font-size:14px; }
+.comfy-sync-diff > div { display:grid; gap:4px; margin-block:12px; }
+.comfy-sync-diff pre { white-space:pre-wrap; overflow-wrap:anywhere; margin:0; padding:12px; max-height:200px; overflow:auto; background:var(--app-bg,#f5f7fa); font-family:inherit; font-size:13px; }
 .comfy-production-bar { display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
 .comfy-secondary-text { font-size:12px; color:var(--app-muted,#536174); }
 .comfy-planned-assets { list-style:none; padding:0; margin:20px 0; display:grid; gap:0; }

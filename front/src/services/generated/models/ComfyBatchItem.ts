@@ -4,6 +4,8 @@
 /* eslint-disable */
 export type ComfyBatchItem = {
     sequence_id: string;
+    shot_id?: (string | null);
+    source_token?: (string | null);
     expected_revision: number;
     expected_production_version: number;
 };

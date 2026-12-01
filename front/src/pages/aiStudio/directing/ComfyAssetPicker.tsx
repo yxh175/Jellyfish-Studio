@@ -1,5 +1,6 @@
 // Jellyfish-Studio: prefer scene assets while keeping project and native image choices.
 import { useEffect, useState } from 'react'
+import type { ReactNode } from 'react'
 import { Alert, Button, Drawer, Empty, Select, Spin, Tabs } from 'antd'
 import { type ComfySceneAssetRead, type FileRead } from '../../../services/generated'
 import { useUiText } from '../../../uiText'
@@ -36,9 +37,10 @@ function AssetImages({ selected, onSelect, busy }: {
   </>
 }
 
-export function ComfyAssetPicker({ projectId, sceneAssets, onPlan, onClose, onSelect, busy }: {
+export function ComfyAssetPicker({ projectId, sceneAssets, onPlan, onClose, onSelect, busy, targetControl }: {
   projectId: string; sceneAssets: ComfySceneAssetRead[]; onPlan: () => void;
   onClose: () => void; onSelect: (id: string, name: string) => Promise<void>; busy: boolean;
+  targetControl?: ReactNode;
 }) {
   const uiText = useUiText()
   const [sceneKey, setSceneKey] = useState<string>()
@@ -46,7 +48,8 @@ export function ComfyAssetPicker({ projectId, sceneAssets, onPlan, onClose, onSe
   const available = sceneAssets.filter(asset => asset.available)
   const selectedScene = available.find(asset => asset.kind+':'+asset.entity_id === sceneKey)
   return <Drawer title={uiText('选择场次参考图片')} open width={560} onClose={onClose} maskClosable={!busy} closable={!busy} keyboard={!busy}>
-    <p>{uiText('选中的具体图片会作为独立图片节点加入本场工作流，请连接到需要的输入。')}</p>
+    <p>{uiText('可替换工作流内已有的图片输入，或创建图片节点后自行连线。')}</p>
+    {targetControl}
     <Tabs items={[
       { key: 'scene', label: uiText('本场资产'), children: <div className="comfy-asset-choices">
         {!available.length ? <Empty description={uiText('尚无可用的本场资产，可先规划，也可使用项目资产和文件')} /> : <Select
